@@ -72,7 +72,7 @@ export default function Sidebar({
 
       <aside className={`sidebar ${mobileOpen ? 'open' : ''}`}>
         <div className="sidebar-brand">
-          <div className="sidebar-logo">CV</div>
+          <img src="/logo.png" alt="CliniVoice AI logo" className="sidebar-logo" />
           <div>
             <strong>CliniVoice AI</strong>
             <p>Senga · Gweru</p>

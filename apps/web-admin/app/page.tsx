@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getDefaultLandingPath, type AuthUser } from '@clini_voice_ai/shared';
@@ -25,8 +26,9 @@ function getPostLoginPath(user: AuthUser) {
 
 export default function LoginPage() {
   const router = useRouter();
-  const [identifier, setIdentifier] = useState('admin@clinivoice.local');
-  const [password, setPassword] = useState('Password123!');
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
@@ -88,46 +90,99 @@ export default function LoginPage() {
 
   return (
     <div className="login-wrap">
-      <div className="card login-card">
-        <h1 className="hero-title">CliniVoice AI</h1>
-        <p className="muted">
-          Admin & clinical console for Senga, Gweru maternal and under-5 child
-          health triage.
-        </p>
-        <form onSubmit={onSubmit} style={{ marginTop: 20 }}>
-          <div className="field">
-            <label className="label" htmlFor="identifier">
-              Email or phone
-            </label>
-            <input
-              id="identifier"
-              className="input"
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              required
-            />
+      <div className="login-lottie-corner" aria-hidden="true">
+        <iframe
+          title="CliniVoice animation"
+          src="https://lottie.host/embed/e444931b-1d31-4961-8c13-20c06a9d9c3c/XpDIyMStJQ.lottie"
+        />
+      </div>
+      <div className="login-shell">
+        <section className="login-hero">
+          <div className="login-brand">
+            <img src="/logo.png" alt="CliniVoice AI logo" className="login-logo" />
+            <div>
+              <p className="login-kicker">Maternal & child health triage</p>
+              <h1 className="hero-title">CliniVoice AI</h1>
+            </div>
           </div>
-          <div className="field">
-            <label className="label" htmlFor="password">
-              Password
-            </label>
-            <input
-              id="password"
-              type="password"
-              className="input"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
+          <p className="login-hero-copy">
+            A voice-first clinical assistant for safer maternal and under-5 child
+            triage, record lookup, facility workflows, and health guidance.
+          </p>
+          <div className="login-feature-grid">
+            <div className="login-feature">
+              <span>01</span>
+              <strong>Voice triage</strong>
+              <p>Ask health, medicine, and danger-sign questions naturally.</p>
+            </div>
+            <div className="login-feature">
+              <span>02</span>
+              <strong>Patient records</strong>
+              <p>Look up mothers, children, visits, and linked case records.</p>
+            </div>
+            <div className="login-feature">
+              <span>03</span>
+              <strong>Clinic insights</strong>
+              <p>Track users, roles, protocols, models, facilities, and referrals.</p>
+            </div>
           </div>
-          <button className="btn" type="submit" disabled={loading}>
-            {loading ? 'Signing in…' : 'Sign in'}
-          </button>
-          {error ? <p className="error">{error}</p> : null}
-        </form>
-        <p className="muted" style={{ marginTop: 16, fontSize: '0.9rem' }}>
-          Demo: admin@clinivoice.local / Password123!
-        </p>
+        </section>
+
+        <section className="card login-card">
+          <div className="login-card-header">
+            <img src="/logo.png" alt="" className="login-card-logo" />
+            <div>
+              <h2>Welcome back</h2>
+              <p className="muted">Sign in to the clinical admin console.</p>
+            </div>
+          </div>
+          <form onSubmit={onSubmit} style={{ marginTop: 22 }}>
+            <div className="field">
+              <label className="label" htmlFor="identifier">
+                Email or phone
+              </label>
+              <input
+                id="identifier"
+                className="input"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field">
+              <div className="login-field-heading">
+                <label className="label" htmlFor="password">
+                  Password
+                </label>
+                <Link className="login-inline-link" href="/forgot-password">
+                  Forgot password?
+                </Link>
+              </div>
+              <div className="password-input-wrap">
+                <input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  className="input password-input"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+                <button
+                  className="password-toggle"
+                  type="button"
+                  onClick={() => setShowPassword((current) => !current)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? 'Hide' : 'Show'}
+                </button>
+              </div>
+            </div>
+            <button className="btn login-submit" type="submit" disabled={loading}>
+              {loading ? 'Signing in…' : 'Sign in'}
+            </button>
+            {error ? <p className="error">{error}</p> : null}
+          </form>
+        </section>
       </div>
     </div>
   );
