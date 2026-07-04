@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import AppShell from '@/components/AppShell';
 import { ChildRecordForm } from '@/components/ChildRecordForm';
 import {
@@ -21,9 +21,27 @@ export default function NewChildProfilePage() {
     patient_user_id: '',
   }));
   const [error, setError] = useState('');
+  const [motherLink, setMotherLink] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   const [saving, setSaving] = useState(false);
 
   const fields = useMemo(() => childProfileFields, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const motherUserId = params.get('motherUserId');
+    if (!motherUserId) return;
+    setMotherLink({
+      id: motherUserId,
+      name: params.get('motherName') || 'Selected mother',
+    });
+    setValues((current) => ({
+      ...current,
+      patient_user_id: motherUserId,
+    }));
+  }, []);
 
   async function submit() {
     setSaving(true);
@@ -65,6 +83,22 @@ export default function NewChildProfilePage() {
             guardians, birth history, and monitoring records can be added from
             the profile page.
           </p>
+          {motherLink ? (
+            <div className="stat" style={{ marginTop: 14 }}>
+              <h3>Linked mother</h3>
+              <p style={{ fontSize: '1rem' }}>
+                This child record will be linked to {motherLink.name}.
+              </p>
+              <Link className="btn secondary" href={`/users/${motherLink.id}`}>
+                View mother profile
+              </Link>
+            </div>
+          ) : (
+            <p className="muted">
+              To create a mother first, go to{' '}
+              <Link href="/mothers/new">Create mother</Link>.
+            </p>
+          )}
         </div>
 
         <div className="card">

@@ -70,6 +70,15 @@ export const APP_NAV_ITEMS: NavItem[] = [
     icon: 'children',
   },
   {
+    id: 'mothers',
+    href: '/mothers',
+    label: 'Mothers',
+    description: 'Mother profiles and linked child records',
+    permissions: ['user:manage'],
+    section: 'clinical',
+    icon: 'mothers',
+  },
+  {
     id: 'reports',
     href: '/reports',
     label: 'Reports',

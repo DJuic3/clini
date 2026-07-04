@@ -17,6 +17,7 @@ const ICONS: Record<string, string> = {
   encounters: '◎',
   referrals: '➜',
   children: '◌',
+  mothers: '♀',
   reports: '▤',
   notifications: '!',
   protocols: '☰',

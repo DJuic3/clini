@@ -48,9 +48,14 @@ export default function UsersPage() {
                 View users, open details, or edit records on separate pages.
               </p>
             </div>
-            <Link className="btn" href="/users/new">
-              Create user
-            </Link>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Link className="btn" href="/mothers/new">
+                Create mother
+              </Link>
+              <Link className="btn secondary" href="/users/new">
+                Create other user
+              </Link>
+            </div>
           </div>
         </div>
 
