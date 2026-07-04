@@ -611,6 +611,28 @@ function formatDate(value: Date | string | null | undefined) {
   return new Date(value).toISOString().slice(0, 10);
 }
 
+function formatLanguage(value: string | null | undefined) {
+  const labels: Record<string, string> = {
+    en: 'English',
+    sn: 'Shona',
+    nd: 'Ndebele',
+  };
+  return labels[String(value || '').toLowerCase()] || value || 'not recorded';
+}
+
+function formatPhoneForSpeech(value: string | null | undefined) {
+  if (!value) return 'phone not recorded';
+  const digits = value.replace(/\D/g, '');
+  if (!digits) return value;
+  if (digits.startsWith('263') && digits.length === 12) {
+    return `+263 ${digits.slice(3, 5)} ${digits.slice(5, 8)} ${digits.slice(8)}`;
+  }
+  if (digits.length === 10) {
+    return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
+  }
+  return digits.replace(/(\d{3})(?=\d)/g, '$1 ').trim();
+}
+
 function toCount(value: number | string | null | undefined) {
   return Number(value || 0);
 }
@@ -1191,8 +1213,8 @@ async function answerSystemRecordQuestion(
       : null,
     `Roles: ${roles.length > 0 ? roles.join(', ') : 'none recorded'}.`,
     `Facility: ${matchedUser.row.facility_name || 'not assigned'}.`,
-    `Preferred language: ${matchedUser.row.language_pref}.`,
-    `Contact: ${matchedUser.row.phone || 'phone not recorded'}; ${matchedUser.row.email || 'email not recorded'}.`,
+    `Preferred language: ${formatLanguage(matchedUser.row.language_pref)}.`,
+    `Contact: ${formatPhoneForSpeech(matchedUser.row.phone)}; ${matchedUser.row.email || 'email not recorded'}.`,
     `Encounters recorded: ${matchedUser.row.encounter_count || 0}.`,
   ].filter(Boolean) as string[];
 

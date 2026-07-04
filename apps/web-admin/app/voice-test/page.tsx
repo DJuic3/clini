@@ -268,28 +268,52 @@ function speechSentenceParts(text: string) {
     .replace(/\s+/g, ' ')
     .replace(/[:;]+/g, '.')
     .split(/(?<=[.!?])\s+/)
-    .flatMap((sentence) => {
-      const words = sentence.trim().split(/\s+/).filter(Boolean);
-      if (words.length <= 18) return [sentence.trim()];
-      const chunks: string[] = [];
-      for (let index = 0; index < words.length; index += 14) {
-        chunks.push(words.slice(index, index + 14).join(' '));
-      }
-      return chunks;
-    })
-    .map((sentence) => sentence.replace(/[.!?]*$/, '.'))
+    .map((sentence) => sentence.trim())
     .filter(Boolean);
 }
 
+function speechUtteranceChunks(text: string) {
+  const sentences = speechSentenceParts(text);
+  const chunks: string[] = [];
+  let current = '';
+
+  for (const sentence of sentences) {
+    const next = current ? `${current} ${sentence}` : sentence;
+    if (next.length <= 420) {
+      current = next;
+      continue;
+    }
+    if (current) chunks.push(current);
+    current = sentence;
+  }
+
+  if (current) chunks.push(current);
+  return chunks.length > 0 ? chunks : [text];
+}
+
+function speakPhoneNumber(value: string) {
+  return value.replace(/\d/g, (digit) => `${digit} `).replace(/\+/g, 'plus ');
+}
+
+function makeNumbersSpeechFriendly(text: string) {
+  return text
+    .replace(/\bPreferred language:\s*nd\b/gi, 'Preferred language: Ndebele')
+    .replace(/\bPreferred language:\s*sn\b/gi, 'Preferred language: Shona')
+    .replace(/\bPreferred language:\s*en\b/gi, 'Preferred language: English')
+    .replace(/\+?\d[\d\s-]{8,}\d/g, (match) => {
+      const digits = match.replace(/\D/g, '');
+      if (digits.length < 9) return match;
+      return speakPhoneNumber(match);
+    });
+}
+
 function makeNaturalSpokenText(text: string) {
-  return speechSentenceParts(text)
-    .map((sentence) =>
-      sentence
-        .replace(/\bdo not\b/gi, "don't")
-        .replace(/\bcannot\b/gi, "can't")
-        .replace(/\bshould not\b/gi, "shouldn't"),
-    )
-    .join(' ');
+  return makeNumbersSpeechFriendly(text)
+    .replace(/\s+/g, ' ')
+    .replace(/\bdo not\b/gi, "don't")
+    .replace(/\bcannot\b/gi, "can't")
+    .replace(/\bshould not\b/gi, "shouldn't")
+    .trim();
 }
 
 export default function VoiceTestPage() {
@@ -540,7 +564,7 @@ export default function VoiceTestPage() {
     setError('');
 
     const spokenText = naturalVoiceMode ? makeNaturalSpokenText(text) : text;
-    const chunks = speechSentenceParts(spokenText);
+    const chunks = speechUtteranceChunks(spokenText);
     const speakChunk = (index: number) => {
       if (speechSessionRef.current !== speechSessionId) return;
       if (index >= chunks.length) {
@@ -557,7 +581,7 @@ export default function VoiceTestPage() {
         utterance.voice = voice;
       }
       utterance.onend = () => {
-        setTimeout(() => speakChunk(index + 1), naturalVoiceMode ? 120 : 40);
+        setTimeout(() => speakChunk(index + 1), 10);
       };
       utterance.onerror = () => {
         setSpeaking(false);
