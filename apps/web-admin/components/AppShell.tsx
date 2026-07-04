@@ -9,14 +9,20 @@ import {
   getDefaultLandingPath,
   getNavItemForPath,
 } from '@clini_voice_ai/shared';
-import { clearSession, getCurrentUser, getToken, setSession } from '@/lib/api';
+import {
+  clearSession,
+  getCurrentUser,
+  getStoredUser,
+  getToken,
+  setSession,
+} from '@/lib/api';
 import Sidebar from '@/components/Sidebar';
 import { getNotificationSummary } from '@/lib/admin-suite';
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(() => getStoredUser());
   const [mobileOpen, setMobileOpen] = useState(false);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
