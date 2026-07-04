@@ -512,6 +512,8 @@ router.get('/:id', requirePermissions('user:manage'), async (req, res) => {
         conditions: [],
         medications: [],
         illnesses: [],
+        labResults: [],
+        physicalFindings: [],
         riskFlags:
           encounter.risk_level === 'high'
             ? [

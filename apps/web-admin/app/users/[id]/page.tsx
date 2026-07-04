@@ -34,6 +34,80 @@ function DetailRow({ label, value }: { label: string; value: React.ReactNode }) 
   );
 }
 
+function displayValue(value: unknown) {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
+}
+
+function titleize(value: string) {
+  return value.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function ClinicalRecordTable({
+  title,
+  records,
+  emptyText,
+  createHref,
+  addLabel,
+}: {
+  title: string;
+  records: Array<Record<string, unknown>>;
+  emptyText: string;
+  createHref: string;
+  addLabel: string;
+}) {
+  const columns = Array.from(
+    records.reduce((set, record) => {
+      Object.keys(record).forEach((key) => set.add(key));
+      return set;
+    }, new Set<string>()),
+  )
+    .filter((column) => !['patient_user_id', 'recorded_by_user_id'].includes(column))
+    .slice(0, 6);
+
+  return (
+    <div style={{ marginTop: 22 }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          gap: 12,
+          alignItems: 'center',
+          flexWrap: 'wrap',
+        }}
+      >
+        <h3 className="section-heading">{title}</h3>
+        <Link className="btn secondary" href={createHref}>
+          {addLabel}
+        </Link>
+      </div>
+      {records.length ? (
+        <table className="table">
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <th key={column}>{titleize(column)}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {records.map((record, index) => (
+              <tr key={String(record.id || index)}>
+                {columns.map((column) => (
+                  <td key={column}>{displayValue(record[column])}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p>{emptyText}</p>
+      )}
+    </div>
+  );
+}
+
 export default function UserDetailPage() {
   const params = useParams<{ id: string }>();
   const userId = Number(params.id);
@@ -121,6 +195,8 @@ export default function UserDetailPage() {
   const isMother = user?.roles.includes('mother') ?? false;
   const healthRecords = healthSummary?.healthRecords || [];
   const children = healthSummary?.children || [];
+  const labResults = healthSummary?.labResults || [];
+  const physicalFindings = healthSummary?.physicalFindings || [];
   const latestRecord = healthRecords[0];
 
   return (
@@ -272,7 +348,25 @@ export default function UserDetailPage() {
 
               {activeTab === 'health' ? (
                 <div className="card" style={{ padding: 18, boxShadow: 'none' }}>
-                  <h3 className="section-heading">Health records</h3>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      gap: 12,
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <h3 className="section-heading">Health records</h3>
+                    <Link
+                      className="btn"
+                      href={`/encounters/new?patientUserId=${user.id}&patientName=${encodeURIComponent(
+                        user.fullName,
+                      )}&encounterType=maternal`}
+                    >
+                      Add mother health record
+                    </Link>
+                  </div>
                   <p className="muted">
                     Maternal, general, and child-related encounters recorded
                     against this profile.
@@ -303,6 +397,20 @@ export default function UserDetailPage() {
                   ) : (
                     <p>No health records found.</p>
                   )}
+                  <ClinicalRecordTable
+                    title="Lab and blood results"
+                    records={labResults}
+                    emptyText="No lab or blood results recorded for this mother yet."
+                    createHref={`/users/${user.id}/lab-results/new`}
+                    addLabel="Add lab result"
+                  />
+                  <ClinicalRecordTable
+                    title="Physical findings and deformities"
+                    records={physicalFindings}
+                    emptyText="No physical findings or deformities recorded for this mother yet."
+                    createHref={`/users/${user.id}/physical-findings/new`}
+                    addLabel="Add physical finding"
+                  />
                 </div>
               ) : null}
 

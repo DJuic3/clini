@@ -13,6 +13,8 @@ type ChildTab =
   | 'growth'
   | 'feeding'
   | 'immunizations'
+  | 'labs'
+  | 'findings'
   | 'alerts'
   | 'guardians';
 
@@ -22,6 +24,8 @@ const tabs: Array<{ id: ChildTab; label: string }> = [
   { id: 'growth', label: 'Growth' },
   { id: 'feeding', label: 'Feeding' },
   { id: 'immunizations', label: 'Immunizations' },
+  { id: 'labs', label: 'Lab results' },
+  { id: 'findings', label: 'Physical findings' },
   { id: 'alerts', label: 'Medical alerts' },
   { id: 'guardians', label: 'Guardians' },
 ];
@@ -213,7 +217,8 @@ export default function ChildDetailPage() {
               </h2>
               <p className="muted" style={{ marginBottom: 0 }}>
                 Profile, guardians, birth history, growth, feeding,
-                immunizations, medical alerts, records, and visits.
+                immunizations, lab results, physical findings, medical alerts,
+                records, and visits.
               </p>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -467,6 +472,39 @@ export default function ChildDetailPage() {
                   canEditProfile
                     ? (record) =>
                         `/children/${childId}/immunizations/${record.id}/edit`
+                    : undefined
+                }
+              />
+            ) : null}
+
+            {activeTab === 'labs' ? (
+              <RecordTable
+                title="Lab and blood results"
+                records={child.labResults}
+                emptyText="No lab or blood results found."
+                createHref={
+                  canAddRecords ? `/children/${childId}/lab-results/new` : undefined
+                }
+                editHrefFor={
+                  canEditProfile
+                    ? (record) => `/children/${childId}/lab-results/${record.id}/edit`
+                    : undefined
+                }
+              />
+            ) : null}
+
+            {activeTab === 'findings' ? (
+              <RecordTable
+                title="Physical findings and deformities"
+                records={child.physicalFindings}
+                emptyText="No physical findings or deformities recorded."
+                createHref={
+                  canAddRecords ? `/children/${childId}/physical-findings/new` : undefined
+                }
+                editHrefFor={
+                  canEditProfile
+                    ? (record) =>
+                        `/children/${childId}/physical-findings/${record.id}/edit`
                     : undefined
                 }
               />

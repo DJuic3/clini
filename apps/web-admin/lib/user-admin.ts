@@ -67,6 +67,8 @@ export interface ChildSummary {
 export interface UserHealthSummary {
   healthRecords: HealthRecordSummary[];
   children: ChildSummary[];
+  labResults: Array<Record<string, unknown>>;
+  physicalFindings: Array<Record<string, unknown>>;
 }
 
 export interface ChildDetail {
@@ -82,6 +84,8 @@ export interface ChildDetail {
   conditions: Array<Record<string, unknown>>;
   medications: Array<Record<string, unknown>>;
   illnesses: Array<Record<string, unknown>>;
+  labResults: Array<Record<string, unknown>>;
+  physicalFindings: Array<Record<string, unknown>>;
   riskFlags: Array<Record<string, unknown>>;
   healthRecords: Array<Record<string, unknown>>;
   visits: Array<Record<string, unknown>>;
@@ -141,6 +145,31 @@ export async function updateAdminUserStatus(userId: number, isActive: boolean) {
     method: 'PATCH',
     body: JSON.stringify({ isActive }),
   });
+}
+
+export async function createPatientLabResult(
+  userId: number,
+  payload: Record<string, unknown>,
+) {
+  const data = await apiFetch<{ recordId: number }>(`/users/${userId}/lab-results`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return data.recordId;
+}
+
+export async function createPatientPhysicalFinding(
+  userId: number,
+  payload: Record<string, unknown>,
+) {
+  const data = await apiFetch<{ recordId: number }>(
+    `/users/${userId}/physical-findings`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    },
+  );
+  return data.recordId;
 }
 
 export async function listFacilityOptions() {

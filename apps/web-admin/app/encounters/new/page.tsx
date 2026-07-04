@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { SymptomPayload } from '@clini_voice_ai/shared';
 import AppShell from '@/components/AppShell';
@@ -33,9 +33,27 @@ export default function NewEncounterPage() {
   const [ageYears, setAgeYears] = useState('');
   const [otherSymptoms, setOtherSymptoms] = useState('');
   const [notes, setNotes] = useState('');
+  const [patientName, setPatientName] = useState('');
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const nextPatientUserId = params.get('patientUserId');
+    const nextEncounterType = params.get('encounterType');
+    const nextPatientName = params.get('patientName');
+
+    if (nextPatientUserId) setPatientUserId(nextPatientUserId);
+    if (
+      nextEncounterType === 'maternal' ||
+      nextEncounterType === 'child' ||
+      nextEncounterType === 'general'
+    ) {
+      setEncounterType(nextEncounterType);
+    }
+    if (nextPatientName) setPatientName(nextPatientName);
+  }, []);
 
   function toggle(key: keyof SymptomPayload) {
     setSelected((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -99,6 +117,14 @@ export default function NewEncounterPage() {
           Capture danger signs from a web workstation. Leave patient ID blank to
           create the encounter for {user?.fullName || 'the signed-in user'}.
         </p>
+        {patientName ? (
+          <div className="stat" style={{ marginBottom: 18 }}>
+            <h3>Selected patient</h3>
+            <p style={{ fontSize: '1rem' }}>
+              Creating a {encounterType} health record for {patientName}.
+            </p>
+          </div>
+        ) : null}
 
         <form onSubmit={onSubmit} className="grid" style={{ gap: 0 }}>
           <div className="grid grid-4">

@@ -7,7 +7,11 @@ import { pool } from '../config/db';
 import { authenticate, requirePermissions } from '../middleware/auth';
 import {
   assignRole,
+  createPatientLabResult,
+  createPatientPhysicalFinding,
   createUser,
+  getPatientLabResults,
+  getPatientPhysicalFindings,
   getUserForAdmin,
   listUsers,
   updateUser,
@@ -83,10 +87,18 @@ router.get('/:id/health-summary', requirePermissions('user:manage'), async (req,
     return res.status(404).json({ error: 'User not found' });
   }
 
-  const [records, childProfiles, childEncounterCases] = await Promise.all([
+  const [
+    records,
+    childProfiles,
+    childEncounterCases,
+    labResults,
+    physicalFindings,
+  ] = await Promise.all([
     getUserHealthRecords(userId),
     getChildProfilesForGuardian(userId),
     getChildEncounterCasesForUser(userId),
+    getPatientLabResults(userId),
+    getPatientPhysicalFindings(userId),
   ]);
 
   return res.json({
@@ -130,9 +142,67 @@ router.get('/:id/health-summary', requirePermissions('user:manage'), async (req,
           symptomSummary: summarizeSymptoms(record.symptoms_json),
         })),
       ],
+      labResults,
+      physicalFindings,
     },
   });
 });
+
+router.post('/:id/lab-results', requirePermissions('user:manage'), async (req, res) => {
+  const schema = z.record(z.unknown());
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success || !parsed.data.test_name) {
+    return res.status(400).json({ error: 'Test name is required' });
+  }
+
+  const userId = Number(req.params.id);
+  const user = await getUserForAdmin(userId);
+  if (!user) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  const recordId = await createPatientLabResult(userId, req.user!.id, parsed.data);
+  await writeAudit({
+    userId: req.user!.id,
+    action: 'patient_lab_result.create',
+    resourceType: 'user',
+    resourceId: userId,
+    metadata: { recordId },
+  });
+  return res.status(201).json({ recordId });
+});
+
+router.post(
+  '/:id/physical-findings',
+  requirePermissions('user:manage'),
+  async (req, res) => {
+    const schema = z.record(z.unknown());
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success || !parsed.data.finding_name) {
+      return res.status(400).json({ error: 'Finding name is required' });
+    }
+
+    const userId = Number(req.params.id);
+    const user = await getUserForAdmin(userId);
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const recordId = await createPatientPhysicalFinding(
+      userId,
+      req.user!.id,
+      parsed.data,
+    );
+    await writeAudit({
+      userId: req.user!.id,
+      action: 'patient_physical_finding.create',
+      resourceType: 'user',
+      resourceId: userId,
+      metadata: { recordId },
+    });
+    return res.status(201).json({ recordId });
+  },
+);
 
 router.post('/', requirePermissions('user:manage'), async (req, res) => {
   const schema = z.object({

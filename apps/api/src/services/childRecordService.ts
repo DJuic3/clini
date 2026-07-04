@@ -457,6 +457,8 @@ export async function getChildProfileRelatedRecords(childId: number) {
     medications,
     illnesses,
     riskFlags,
+    labResults,
+    physicalFindings,
     healthRecords,
   ] = await Promise.all([
     query<Record<string, unknown>[]>(
@@ -505,6 +507,16 @@ export async function getChildProfileRelatedRecords(childId: number) {
       { childId },
     ).catch(() => []),
     query<Record<string, unknown>[]>(
+      `SELECT * FROM child_lab_results
+       WHERE child_id = :childId ORDER BY result_date DESC LIMIT 20`,
+      { childId },
+    ).catch(() => []),
+    query<Record<string, unknown>[]>(
+      `SELECT * FROM child_physical_findings
+       WHERE child_id = :childId ORDER BY COALESCE(detected_at, created_at) DESC LIMIT 20`,
+      { childId },
+    ).catch(() => []),
+    query<Record<string, unknown>[]>(
       `SELECT chr.*
        FROM child_health_records chr
        WHERE chr.child_id = :childId ORDER BY chr.record_date DESC LIMIT 20`,
@@ -522,6 +534,8 @@ export async function getChildProfileRelatedRecords(childId: number) {
     medications,
     illnesses,
     riskFlags,
+    labResults,
+    physicalFindings,
     healthRecords,
   };
 }
@@ -590,6 +604,8 @@ export type ChildRecordSection =
   | 'growth'
   | 'feeding'
   | 'immunizations'
+  | 'lab-results'
+  | 'physical-findings'
   | 'health-records';
 
 const sectionConfig: Record<
@@ -652,6 +668,41 @@ const sectionConfig: Record<
     ],
     userColumn: 'recorded_by_user_id',
     dateColumn: 'COALESCE(date_given, next_scheduled_date)',
+  },
+  'lab-results': {
+    table: 'child_lab_results',
+    columns: [
+      'facility_id',
+      'test_name',
+      'specimen_type',
+      'result_value',
+      'result_unit',
+      'reference_range',
+      'interpretation',
+      'result_date',
+      'ordered_by',
+      'notes',
+    ],
+    userColumn: 'recorded_by_user_id',
+    dateColumn: 'result_date',
+  },
+  'physical-findings': {
+    table: 'child_physical_findings',
+    columns: [
+      'facility_id',
+      'finding_type',
+      'body_system',
+      'body_location',
+      'finding_name',
+      'description',
+      'severity',
+      'status',
+      'detected_at',
+      'action_taken',
+      'notes',
+    ],
+    userColumn: 'recorded_by_user_id',
+    dateColumn: 'COALESCE(detected_at, created_at)',
   },
   'health-records': {
     table: 'child_health_records',

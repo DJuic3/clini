@@ -25,9 +25,16 @@ const alertTypes: ChildAlertType[] = [
 ];
 
 function isSection(value: string): value is ChildRecordSection {
-  return ['guardians', 'growth', 'feeding', 'immunizations', 'health-records', 'alerts'].includes(
-    value,
-  );
+  return [
+    'guardians',
+    'growth',
+    'feeding',
+    'immunizations',
+    'lab-results',
+    'physical-findings',
+    'health-records',
+    'alerts',
+  ].includes(value);
 }
 
 export default function NewChildSectionRecordPage() {
@@ -70,7 +77,9 @@ export default function NewChildSectionRecordPage() {
         defaults[field.name] = field.options?.[0]?.value || '';
       } else if (
         field.type === 'datetime-local' &&
-        ['measured_at', 'recorded_at', 'record_date'].includes(field.name)
+        ['measured_at', 'recorded_at', 'record_date', 'result_date'].includes(
+          field.name,
+        )
       ) {
         defaults[field.name] = currentLocalDateTime;
       } else if (field.type === 'date' && field.name === 'start_date') {

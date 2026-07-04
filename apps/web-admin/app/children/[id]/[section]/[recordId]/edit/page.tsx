@@ -27,9 +27,16 @@ const alertTypes: ChildAlertType[] = [
 ];
 
 function isSection(value: string): value is ChildRecordSection {
-  return ['guardians', 'growth', 'feeding', 'immunizations', 'health-records', 'alerts'].includes(
-    value,
-  );
+  return [
+    'guardians',
+    'growth',
+    'feeding',
+    'immunizations',
+    'lab-results',
+    'physical-findings',
+    'health-records',
+    'alerts',
+  ].includes(value);
 }
 
 function recordsForSection(
@@ -38,6 +45,8 @@ function recordsForSection(
   alertType: ChildAlertType,
 ) {
   if (section === 'health-records') return child.healthRecords;
+  if (section === 'lab-results') return child.labResults;
+  if (section === 'physical-findings') return child.physicalFindings;
   if (section === 'alerts') {
     if (alertType === 'risk-flags') return child.riskFlags;
     if (alertType === 'conditions') return child.conditions;

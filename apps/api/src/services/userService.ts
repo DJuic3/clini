@@ -248,3 +248,80 @@ export async function updateUserStatus(userId: number, isActive: boolean) {
 
   return result.affectedRows > 0;
 }
+
+export async function getPatientLabResults(userId: number) {
+  return query<Record<string, unknown>[]>(
+    `SELECT * FROM patient_lab_results
+     WHERE patient_user_id = :userId
+     ORDER BY result_date DESC
+     LIMIT 50`,
+    { userId },
+  ).catch(() => []);
+}
+
+export async function getPatientPhysicalFindings(userId: number) {
+  return query<Record<string, unknown>[]>(
+    `SELECT * FROM patient_physical_findings
+     WHERE patient_user_id = :userId
+     ORDER BY COALESCE(detected_at, created_at) DESC
+     LIMIT 50`,
+    { userId },
+  ).catch(() => []);
+}
+
+export async function createPatientLabResult(
+  patientUserId: number,
+  recordedByUserId: number,
+  input: Record<string, unknown>,
+) {
+  const data = {
+    patient_user_id: patientUserId,
+    facility_id: input.facility_id || null,
+    encounter_id: input.encounter_id || null,
+    test_name: input.test_name,
+    specimen_type: input.specimen_type || null,
+    result_value: input.result_value || null,
+    result_unit: input.result_unit || null,
+    reference_range: input.reference_range || null,
+    interpretation: input.interpretation || 'unknown',
+    result_date: input.result_date || new Date(),
+    ordered_by: input.ordered_by || null,
+    notes: input.notes || null,
+    recorded_by_user_id: recordedByUserId,
+  };
+  const [result] = await pool.query<ResultSetHeader>(
+    `INSERT INTO patient_lab_results (${Object.keys(data).join(', ')})
+     VALUES (${Object.keys(data).map(() => '?').join(', ')})`,
+    Object.values(data) as Array<string | number | Date | null>,
+  );
+  return result.insertId;
+}
+
+export async function createPatientPhysicalFinding(
+  patientUserId: number,
+  recordedByUserId: number,
+  input: Record<string, unknown>,
+) {
+  const data = {
+    patient_user_id: patientUserId,
+    facility_id: input.facility_id || null,
+    encounter_id: input.encounter_id || null,
+    finding_type: input.finding_type || 'other',
+    body_system: input.body_system || null,
+    body_location: input.body_location || null,
+    finding_name: input.finding_name,
+    description: input.description || null,
+    severity: input.severity || 'unknown',
+    status: input.status || 'active',
+    detected_at: input.detected_at || null,
+    action_taken: input.action_taken || null,
+    notes: input.notes || null,
+    recorded_by_user_id: recordedByUserId,
+  };
+  const [result] = await pool.query<ResultSetHeader>(
+    `INSERT INTO patient_physical_findings (${Object.keys(data).join(', ')})
+     VALUES (${Object.keys(data).map(() => '?').join(', ')})`,
+    Object.values(data) as Array<string | number | null>,
+  );
+  return result.insertId;
+}
