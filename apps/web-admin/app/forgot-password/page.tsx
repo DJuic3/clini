@@ -2,14 +2,30 @@
 
 import Link from 'next/link';
 import { FormEvent, useState } from 'react';
+import { requestPasswordReset } from '@/lib/admin-suite';
 
 export default function ForgotPasswordPage() {
   const [identifier, setIdentifier] = useState('');
+  const [resetUrl, setResetUrl] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [deliveryStatus, setDeliveryStatus] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
-    setSubmitted(true);
+    setLoading(true);
+    setError('');
+    try {
+      const result = await requestPasswordReset(identifier);
+      setResetUrl(result.resetUrl || '');
+      setDeliveryStatus(result.deliveryStatus || '');
+      setSubmitted(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Reset request failed');
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -70,18 +86,29 @@ export default function ForgotPasswordPage() {
                   required
                 />
               </div>
-              <button className="btn login-submit" type="submit">
-                Request reset
+              {error ? <p className="error">{error}</p> : null}
+              <button className="btn login-submit" type="submit" disabled={loading}>
+                {loading ? 'Requesting...' : 'Request reset'}
               </button>
             </form>
           ) : (
             <div className="login-demo recovery-message">
-              <span>Request noted</span>
+              <span>
+                {resetUrl ? 'Reset link created' : 'Reset request submitted'}
+              </span>
               <p>
-                Ask a system administrator to reset the password or PIN for{' '}
-                <strong>{identifier}</strong>. A reset email/SMS service can be
-                connected here later.
+                {resetUrl
+                  ? `A local reset link was created for ${identifier}.`
+                  : 'If the account exists, reset instructions will be delivered through the configured channel.'}
               </p>
+              {deliveryStatus ? (
+                <p className="muted">Delivery status: {deliveryStatus}</p>
+              ) : null}
+              {resetUrl ? (
+                <Link className="btn" href={resetUrl}>
+                  Open reset link
+                </Link>
+              ) : null}
             </div>
           )}
 

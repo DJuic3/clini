@@ -1,20 +1,30 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { isRoleCode } from '@clini_voice_ai/shared';
 import { env } from '../config/env';
+import { pool, query } from '../config/db';
 import { authenticate } from '../middleware/auth';
 import {
   createUser,
   findUserById,
   findUserByPhoneOrEmail,
   toAuthUser,
+  updateUser,
   updateUserPassword,
 } from '../services/userService';
 import { writeAudit } from '../utils/audit';
+import { createNotification } from '../services/notificationService';
+import { buildResetUrl, deliverPasswordReset } from '../services/resetDeliveryService';
 
 const router = Router();
+const RESET_TOKEN_HOURS = 2;
+
+function hashToken(token: string) {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
 
 const loginSchema = z.object({
   identifier: z.string().min(3),
@@ -146,6 +156,56 @@ router.get('/me', authenticate, async (req, res) => {
   return res.json({ user: req.user });
 });
 
+router.patch('/profile', authenticate, async (req, res) => {
+  const schema = z.object({
+    fullName: z.string().trim().min(2),
+    phone: z.string().trim().optional().nullable(),
+    email: z.string().trim().email().optional().nullable(),
+    languagePref: z.enum(['en', 'sn', 'nd']),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.flatten() });
+  }
+
+  const current = await findUserById(req.user!.id);
+  if (!current) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  const ok = await updateUser({
+    userId: current.id,
+    fullName: parsed.data.fullName,
+    phone: parsed.data.phone,
+    email: parsed.data.email,
+    facilityId: current.facility_id,
+    languagePref: parsed.data.languagePref,
+  });
+
+  if (!ok) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  const updated = await findUserById(current.id);
+  if (!updated) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  const authUser = await toAuthUser(updated);
+  const token = jwt.sign(authUser, env.jwtSecret, {
+    expiresIn: env.jwtExpiresIn,
+  } as jwt.SignOptions);
+
+  await writeAudit({
+    userId: authUser.id,
+    action: 'auth.profile_update',
+    resourceType: 'user',
+    resourceId: authUser.id,
+  });
+
+  return res.json({ token, user: authUser });
+});
+
 router.post('/change-password', authenticate, async (req, res) => {
   const schema = z.object({
     currentPassword: z.string().min(1),
@@ -196,6 +256,108 @@ router.post('/change-password', authenticate, async (req, res) => {
   });
 
   return res.json({ token, user: authUser });
+});
+
+router.post('/forgot-password', async (req, res) => {
+  const schema = z.object({ identifier: z.string().min(3) });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.flatten() });
+  }
+
+  const user = await findUserByPhoneOrEmail(parsed.data.identifier);
+  if (!user) {
+    return res.json({ success: true });
+  }
+
+  const token = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashToken(token);
+  await pool.query(
+    `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+     VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? HOUR))`,
+    [user.id, tokenHash, RESET_TOKEN_HOURS],
+  );
+  const resetUrl = buildResetUrl(token);
+  const delivery = await deliverPasswordReset({ user, resetUrl });
+  await pool.query(
+    `UPDATE password_reset_tokens
+     SET delivery_channel = ?, delivery_status = ?,
+         delivered_at = IF(? = 'delivered', NOW(), delivered_at),
+         delivery_error = ?
+     WHERE token_hash = ?`,
+    [delivery.channel, delivery.status, delivery.status, delivery.error || null, tokenHash],
+  );
+
+  await writeAudit({
+    userId: user.id,
+    action: 'auth.password_reset_requested',
+    resourceType: 'user',
+    resourceId: user.id,
+  });
+
+  await createNotification({
+    type: 'password_reset',
+    title: 'Password reset requested',
+    message: `${user.full_name} requested a password reset.`,
+    resourceType: 'user',
+    resourceId: user.id,
+    severity: 'warning',
+  });
+
+  return res.json({
+    success: true,
+    resetToken: delivery.status === 'local_only' ? token : undefined,
+    resetUrl: delivery.status === 'local_only' ? resetUrl : undefined,
+    deliveryStatus: delivery.status,
+    expiresInHours: RESET_TOKEN_HOURS,
+  });
+});
+
+router.post('/reset-password', async (req, res) => {
+  const schema = z.object({
+    token: z.string().min(20),
+    newPassword: z.string().min(8),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.flatten() });
+  }
+  if (parsed.data.newPassword.toLowerCase() === 'password') {
+    return res.status(400).json({ error: 'Choose a password that is not the default.' });
+  }
+
+  const rows = await query<Array<{ id: number; user_id: number }>>(
+    `SELECT id, user_id
+     FROM password_reset_tokens
+     WHERE token_hash = :tokenHash
+       AND used_at IS NULL
+       AND expires_at > NOW()
+     LIMIT 1`,
+    { tokenHash: hashToken(parsed.data.token) },
+  );
+
+  const reset = rows[0];
+  if (!reset) {
+    return res.status(400).json({ error: 'Reset link is invalid or expired.' });
+  }
+
+  await updateUserPassword({
+    userId: reset.user_id,
+    passwordHash: await bcrypt.hash(parsed.data.newPassword, 10),
+    mustChangePassword: false,
+  });
+  await pool.query(`UPDATE password_reset_tokens SET used_at = NOW() WHERE id = ?`, [
+    reset.id,
+  ]);
+
+  await writeAudit({
+    userId: reset.user_id,
+    action: 'auth.password_reset_completed',
+    resourceType: 'user',
+    resourceId: reset.user_id,
+  });
+
+  return res.json({ success: true });
 });
 
 export default router;

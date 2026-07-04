@@ -13,6 +13,7 @@ import {
   type UserHealthSummary,
   updateAdminUserStatus,
 } from '@/lib/user-admin';
+import { createUserPasswordReset } from '@/lib/admin-suite';
 
 type UserTab = 'overview' | 'health' | 'children' | 'access' | 'activity';
 
@@ -40,6 +41,8 @@ export default function UserDetailPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
+  const [resetUrl, setResetUrl] = useState('');
+  const [resetDeliveryStatus, setResetDeliveryStatus] = useState('');
   const [roleCode, setRoleCode] = useState<RoleCode>('employee_staff');
   const [healthSummary, setHealthSummary] = useState<UserHealthSummary | null>(
     null,
@@ -99,6 +102,21 @@ export default function UserDetailPage() {
     }
   }
 
+  async function createResetLink() {
+    if (!user) return;
+    setActionLoading(true);
+    setError('');
+    try {
+      const result = await createUserPasswordReset(user.id);
+      setResetUrl(result.resetUrl);
+      setResetDeliveryStatus(result.deliveryStatus || '');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create reset link');
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
   const roleAlreadyAssigned = user?.roles.includes(roleCode) ?? false;
   const isMother = user?.roles.includes('mother') ?? false;
   const healthRecords = healthSummary?.healthRecords || [];
@@ -134,6 +152,9 @@ export default function UserDetailPage() {
               <Link className="btn secondary" href="/users">
                 Back to users
               </Link>
+              <button className="btn secondary" type="button" onClick={() => window.print()}>
+                Print summary
+              </button>
               {user ? (
                 <Link className="btn" href={`/users/${user.id}/edit`}>
                   Edit user
@@ -149,6 +170,35 @@ export default function UserDetailPage() {
 
           {user ? (
             <div className="grid" style={{ gap: 16 }}>
+              <section className="print-summary">
+                <h1>{isMother ? 'Mother Profile Summary' : 'User Profile Summary'}</h1>
+                <div className="print-grid">
+                  <div>
+                    <strong>Name</strong>
+                    <p>{user.fullName}</p>
+                  </div>
+                  <div>
+                    <strong>Phone</strong>
+                    <p>{user.phone || '—'}</p>
+                  </div>
+                  <div>
+                    <strong>Email</strong>
+                    <p>{user.email || '—'}</p>
+                  </div>
+                  <div>
+                    <strong>Facility</strong>
+                    <p>{user.facilityName || '—'}</p>
+                  </div>
+                  <div>
+                    <strong>Health records</strong>
+                    <p>{healthRecords.length}</p>
+                  </div>
+                  <div>
+                    <strong>Children</strong>
+                    <p>{children.length}</p>
+                  </div>
+                </div>
+              </section>
               <div className="grid grid-4">
                 <div className="stat">
                   <h3>Status</h3>
@@ -264,7 +314,25 @@ export default function UserDetailPage() {
                     </p>
                   ) : null}
                   <div className="card" style={{ padding: 18, boxShadow: 'none' }}>
-                    <h3 className="section-heading">Children</h3>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <h3 className="section-heading">Children</h3>
+                      <Link
+                        className="btn secondary"
+                        href={`/children/new?motherUserId=${user.id}&motherName=${encodeURIComponent(
+                          user.fullName,
+                        )}`}
+                      >
+                        Create child record
+                      </Link>
+                    </div>
                     <p className="muted">
                       Open a child to view profile details, records, visits,
                       growth, feeding, immunizations, alerts, and notes.
@@ -303,12 +371,22 @@ export default function UserDetailPage() {
                                 {child.riskLevel || child.activeRiskFlags || '—'}
                               </td>
                               <td>
-                                <Link
-                                  className="btn secondary"
-                                  href={`/children/${child.id}`}
-                                >
-                                  View child
-                                </Link>
+                                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                                  <Link
+                                    className="btn secondary"
+                                    href={`/children/${child.id}`}
+                                  >
+                                    View child
+                                  </Link>
+                                  {child.sourceType === 'profile' ? (
+                                    <Link
+                                      className="btn secondary"
+                                      href={`/children/${child.id}/edit`}
+                                    >
+                                      Edit
+                                    </Link>
+                                  ) : null}
+                                </div>
                               </td>
                             </tr>
                           ))}
@@ -385,7 +463,29 @@ export default function UserDetailPage() {
                       >
                         {user.isActive ? 'Deactivate user' : 'Activate user'}
                       </button>
+                      <button
+                        className="btn secondary"
+                        type="button"
+                        onClick={createResetLink}
+                        disabled={actionLoading}
+                      >
+                        Create reset link
+                      </button>
                     </div>
+                    {resetUrl ? (
+                      <p className="muted" style={{ overflowWrap: 'anywhere' }}>
+                        Reset link:{' '}
+                        <a href={resetUrl} target="_blank" rel="noreferrer">
+                          {resetUrl}
+                        </a>
+                        {resetDeliveryStatus ? (
+                          <>
+                            <br />
+                            Delivery status: {resetDeliveryStatus}
+                          </>
+                        ) : null}
+                      </p>
+                    ) : null}
                   </div>
                 </div>
               ) : null}

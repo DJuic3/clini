@@ -6,8 +6,10 @@ dotenv.config();
 
 export const env = {
   port: Number(process.env.API_PORT || 4000),
+  webAdminUrl: process.env.WEB_ADMIN_URL || 'http://localhost:3000',
   jwtSecret: process.env.JWT_SECRET || 'dev-only-change-me',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
+  resetDeliveryWebhookUrl: process.env.RESET_DELIVERY_WEBHOOK_URL || '',
   mysql: {
     host: process.env.MYSQL_HOST || '127.0.0.1',
     port: Number(process.env.MYSQL_PORT || 3306),

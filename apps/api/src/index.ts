@@ -14,6 +14,10 @@ import modelRoutes from './routes/models';
 import auditRoutes from './routes/audit';
 import assistantRoutes from './routes/assistant';
 import childRoutes from './routes/children';
+import reportRoutes from './routes/reports';
+import settingsRoutes from './routes/settings';
+import notificationRoutes from './routes/notifications';
+import aiAdminRoutes from './routes/aiAdmin';
 
 const app = express();
 
@@ -49,6 +53,10 @@ app.use('/models', modelRoutes);
 app.use('/audit', auditRoutes);
 app.use('/assistant', assistantRoutes);
 app.use('/children', childRoutes);
+app.use('/reports', reportRoutes);
+app.use('/settings', settingsRoutes);
+app.use('/notifications', notificationRoutes);
+app.use('/ai-admin', aiAdminRoutes);
 
 app.use(
   (

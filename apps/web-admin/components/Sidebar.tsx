@@ -12,16 +12,22 @@ import {
 } from '@clini_voice_ai/shared';
 
 const ICONS: Record<string, string> = {
+  profile: '◍',
   dashboard: '▣',
   encounters: '◎',
   referrals: '➜',
+  children: '◌',
+  reports: '▤',
+  notifications: '!',
   protocols: '☰',
   voice: '◉',
+  ai: '✦',
   users: '☺',
   roles: '⚙',
   facilities: '⌂',
   models: '◈',
   audit: '◷',
+  settings: '◇',
 };
 
 function groupBySection(items: NavItem[]) {

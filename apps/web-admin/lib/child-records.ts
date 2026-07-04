@@ -1,0 +1,542 @@
+import { apiFetch } from '@/lib/api';
+import type { ChildDetail } from '@/lib/user-admin';
+
+export type ChildRecordSection =
+  | 'guardians'
+  | 'growth'
+  | 'feeding'
+  | 'immunizations'
+  | 'health-records'
+  | 'alerts';
+
+export type ChildAlertType =
+  | 'allergies'
+  | 'conditions'
+  | 'medications'
+  | 'illnesses'
+  | 'risk-flags';
+
+export interface ChildProfileSummary {
+  id: string;
+  numericId: number;
+  sourceType: 'profile' | 'encounter';
+  displayName: string;
+  systemChildId: string;
+  sex: 'male' | 'female' | null;
+  dateOfBirth: string | null;
+  ageYears: unknown;
+  facilityName: string | null;
+  guardianNames: string | null;
+  activeRiskFlags: string | null;
+  latestEncounterAt: string | null;
+  riskLevel: string | null;
+  symptomSummary: string | null;
+}
+
+export interface FieldConfig {
+  name: string;
+  label: string;
+  type?: 'text' | 'number' | 'date' | 'datetime-local' | 'textarea' | 'select' | 'checkbox';
+  required?: boolean;
+  options?: Array<{ value: string; label: string }>;
+  helpText?: string;
+  placeholder?: string;
+}
+
+export const childProfileFields: FieldConfig[] = [
+  {
+    name: 'full_name',
+    label: 'Full name',
+    required: true,
+    placeholder: 'Confirm name from caregiver or birth record',
+    helpText: 'Confirm spelling when this profile came from a voice encounter.',
+  },
+  {
+    name: 'date_of_birth',
+    label: 'Date of birth',
+    type: 'date',
+    required: true,
+    helpText: 'Use the birth record date where available.',
+  },
+  {
+    name: 'sex',
+    label: 'Sex',
+    type: 'select',
+    required: true,
+    options: [
+      { value: 'male', label: 'Male' },
+      { value: 'female', label: 'Female' },
+    ],
+  },
+  { name: 'patient_user_id', label: 'Linked patient user ID', type: 'number' },
+  { name: 'facility_id', label: 'Facility ID', type: 'number' },
+  {
+    name: 'birth_weight_kg',
+    label: 'Birth weight (kg)',
+    type: 'number',
+    helpText: 'Enter kilograms, for example 3.2.',
+  },
+  { name: 'birth_height_cm', label: 'Birth height (cm)', type: 'number' },
+  {
+    name: 'place_of_birth',
+    label: 'Place of birth',
+    type: 'select',
+    options: ['hospital', 'clinic', 'home', 'other', 'unknown'].map((value) => ({
+      value,
+      label: titleize(value),
+    })),
+  },
+  { name: 'place_of_birth_name', label: 'Place of birth name' },
+  {
+    name: 'multiple_birth_type',
+    label: 'Multiple birth type',
+    type: 'select',
+    options: ['singleton', 'twin', 'triplet', 'higher_order', 'unknown'].map(
+      (value) => ({ value, label: titleize(value) }),
+    ),
+  },
+  { name: 'birth_order', label: 'Birth order', type: 'number' },
+  { name: 'current_address', label: 'Current address', type: 'textarea' },
+  { name: 'current_location', label: 'Current location' },
+  { name: 'notes', label: 'Notes', type: 'textarea' },
+];
+
+export const birthHistoryFields: FieldConfig[] = [
+  { name: 'gestational_age_weeks', label: 'Gestational age (weeks)', type: 'number' },
+  {
+    name: 'delivery_method',
+    label: 'Delivery method',
+    type: 'select',
+    options: ['normal', 'c_section', 'assisted', 'unknown'].map((value) => ({
+      value,
+      label: titleize(value),
+    })),
+  },
+  { name: 'apgar_score_1_min', label: 'APGAR score 1 min', type: 'number' },
+  { name: 'apgar_score_5_min', label: 'APGAR score 5 min', type: 'number' },
+  { name: 'apgar_score_10_min', label: 'APGAR score 10 min', type: 'number' },
+  { name: 'complications_during_birth', label: 'Birth complications', type: 'textarea' },
+  { name: 'nicu_admission', label: 'NICU admission', type: 'checkbox' },
+  { name: 'nicu_days', label: 'NICU days', type: 'number' },
+  { name: 'congenital_conditions', label: 'Congenital conditions', type: 'textarea' },
+  { name: 'birth_attendant', label: 'Birth attendant' },
+  {
+    name: 'source',
+    label: 'Source',
+    type: 'select',
+    options: ['caregiver_report', 'birth_record', 'clinic_record', 'imported', 'other'].map(
+      (value) => ({ value, label: titleize(value) }),
+    ),
+  },
+];
+
+export const sectionFields: Record<Exclude<ChildRecordSection, 'alerts'>, FieldConfig[]> = {
+  guardians: [
+    { name: 'full_name', label: 'Guardian full name', required: true },
+    {
+      name: 'relationship',
+      label: 'Relationship',
+      type: 'select',
+      options: ['mother', 'father', 'grandparent', 'aunt_uncle', 'guardian', 'caregiver', 'other'].map(
+        (value) => ({ value, label: titleize(value) }),
+      ),
+    },
+    { name: 'linked_user_id', label: 'Linked user ID', type: 'number' },
+    {
+      name: 'identity_type',
+      label: 'Identity type',
+      type: 'select',
+      options: ['national_id', 'passport', 'birth_record', 'other', 'none'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    { name: 'identity_number', label: 'Identity number' },
+    { name: 'phone', label: 'Phone' },
+    { name: 'secondary_phone', label: 'Secondary phone' },
+    { name: 'address', label: 'Address', type: 'textarea' },
+    { name: 'location', label: 'Location' },
+    { name: 'emergency_contact_name', label: 'Emergency contact name' },
+    { name: 'emergency_contact_phone', label: 'Emergency contact phone' },
+    { name: 'emergency_contact_relationship', label: 'Emergency relationship' },
+    { name: 'preferred_language', label: 'Preferred language' },
+    { name: 'is_primary', label: 'Primary guardian', type: 'checkbox' },
+    { name: 'lives_with_child', label: 'Lives with child', type: 'checkbox' },
+    {
+      name: 'has_medical_decision_authority',
+      label: 'Medical decision authority',
+      type: 'checkbox',
+    },
+    { name: 'start_date', label: 'Start date', type: 'date' },
+    { name: 'end_date', label: 'End date', type: 'date' },
+    { name: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+  growth: [
+    { name: 'facility_id', label: 'Facility ID', type: 'number' },
+    {
+      name: 'measured_at',
+      label: 'Measured at',
+      type: 'datetime-local',
+      helpText: 'Defaults to now for new growth checks.',
+    },
+    { name: 'age_months', label: 'Age months', type: 'number' },
+    { name: 'weight_kg', label: 'Weight (kg)', type: 'number', placeholder: 'e.g. 7.4' },
+    { name: 'length_height_cm', label: 'Length/height (cm)', type: 'number' },
+    { name: 'head_circumference_cm', label: 'Head circumference (cm)', type: 'number' },
+    { name: 'muac_cm', label: 'MUAC (cm)', type: 'number' },
+    { name: 'growth_percentile', label: 'Growth percentile', type: 'number' },
+    { name: 'weight_for_age_z_score', label: 'Weight-for-age Z score', type: 'number' },
+    {
+      name: 'nutrition_status',
+      label: 'Nutrition status',
+      type: 'select',
+      options: [
+        'normal',
+        'at_risk',
+        'moderate_acute_malnutrition',
+        'severe_acute_malnutrition',
+        'overweight',
+        'unknown',
+      ].map((value) => ({ value, label: titleize(value) })),
+    },
+    { name: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+  feeding: [
+    {
+      name: 'recorded_at',
+      label: 'Recorded at',
+      type: 'datetime-local',
+      helpText: 'Defaults to now for new feeding notes.',
+    },
+    { name: 'age_months', label: 'Age months', type: 'number' },
+    {
+      name: 'breastfeeding_status',
+      label: 'Breastfeeding status',
+      type: 'select',
+      options: ['exclusive', 'partial', 'none', 'unknown'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    { name: 'formula_feeding_details', label: 'Formula feeding details', type: 'textarea' },
+    {
+      name: 'feeding_frequency',
+      label: 'Feeding frequency',
+      placeholder: 'e.g. every 2 to 3 hours',
+    },
+    { name: 'vomiting', label: 'Vomiting', type: 'checkbox' },
+    { name: 'poor_latch', label: 'Poor latch', type: 'checkbox' },
+    { name: 'poor_appetite', label: 'Poor appetite', type: 'checkbox' },
+    { name: 'feeding_issues', label: 'Feeding issues', type: 'textarea' },
+    { name: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+  immunizations: [
+    { name: 'facility_id', label: 'Facility ID', type: 'number' },
+    {
+      name: 'vaccine_type',
+      label: 'Vaccine type',
+      required: true,
+      placeholder: 'BCG, OPV, DPT, Measles...',
+    },
+    { name: 'dose_label', label: 'Dose label' },
+    {
+      name: 'status',
+      label: 'Status',
+      type: 'select',
+      options: ['scheduled', 'given', 'missed', 'deferred'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    { name: 'date_given', label: 'Date given', type: 'date' },
+    { name: 'next_scheduled_date', label: 'Next scheduled date', type: 'date' },
+    { name: 'batch_number', label: 'Batch number' },
+    { name: 'clinic_name', label: 'Clinic name' },
+    { name: 'administered_by_user_id', label: 'Administered by user ID', type: 'number' },
+    { name: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+  'health-records': [
+    { name: 'encounter_id', label: 'Encounter ID', type: 'number' },
+    { name: 'facility_id', label: 'Facility ID', type: 'number' },
+    {
+      name: 'record_type',
+      label: 'Record type',
+      type: 'select',
+      options: ['registration', 'visit', 'triage', 'follow_up', 'home_visit', 'note', 'other'].map(
+        (value) => ({ value, label: titleize(value) }),
+      ),
+    },
+    {
+      name: 'record_date',
+      label: 'Record date',
+      type: 'datetime-local',
+      helpText: 'Defaults to now for new clinical records.',
+    },
+    { name: 'summary', label: 'Summary' },
+    { name: 'clinical_notes', label: 'Clinical notes', type: 'textarea' },
+    { name: 'metadata_json', label: 'Metadata JSON', type: 'textarea' },
+  ],
+};
+
+export const alertFields: Record<ChildAlertType, FieldConfig[]> = {
+  allergies: [
+    {
+      name: 'allergen_type',
+      label: 'Allergen type',
+      type: 'select',
+      options: ['medicine', 'food', 'environmental', 'other', 'unknown'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    { name: 'allergen_name', label: 'Allergen name', required: true },
+    { name: 'reaction', label: 'Reaction', type: 'textarea' },
+    {
+      name: 'severity',
+      label: 'Severity',
+      type: 'select',
+      options: ['mild', 'moderate', 'severe', 'life_threatening', 'unknown'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    { name: 'first_observed_date', label: 'First observed date', type: 'date' },
+    { name: 'is_active', label: 'Active', type: 'checkbox' },
+  ],
+  conditions: [
+    { name: 'condition_name', label: 'Condition name', required: true },
+    { name: 'diagnosis_date', label: 'Diagnosis date', type: 'date' },
+    {
+      name: 'severity',
+      label: 'Severity',
+      type: 'select',
+      options: ['mild', 'moderate', 'severe', 'unknown'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    {
+      name: 'status',
+      label: 'Status',
+      type: 'select',
+      options: ['active', 'resolved', 'monitoring'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    { name: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+  medications: [
+    { name: 'medication_name', label: 'Medication name', required: true },
+    { name: 'indication', label: 'Indication' },
+    { name: 'dose_text', label: 'Dose' },
+    { name: 'frequency_text', label: 'Frequency' },
+    { name: 'start_date', label: 'Start date', type: 'date' },
+    { name: 'end_date', label: 'End date', type: 'date' },
+    {
+      name: 'status',
+      label: 'Status',
+      type: 'select',
+      options: ['current', 'stopped', 'completed', 'unknown'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    { name: 'prescribed_by', label: 'Prescribed by' },
+    { name: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+  illnesses: [
+    { name: 'illness_name', label: 'Illness name', required: true },
+    { name: 'onset_date', label: 'Onset date', type: 'date' },
+    { name: 'resolved_date', label: 'Resolved date', type: 'date' },
+    { name: 'treatment_summary', label: 'Treatment summary', type: 'textarea' },
+    {
+      name: 'outcome',
+      label: 'Outcome',
+      type: 'select',
+      options: ['recovered', 'ongoing', 'referred', 'unknown'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    { name: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+  'risk-flags': [
+    {
+      name: 'flag_type',
+      label: 'Flag type',
+      type: 'select',
+      options: [
+        'low_birth_weight',
+        'prematurity',
+        'malnutrition',
+        'missed_immunization',
+        'chronic_condition',
+        'social_risk',
+        'other',
+      ].map((value) => ({ value, label: titleize(value) })),
+    },
+    { name: 'flag_label', label: 'Flag label', required: true },
+    {
+      name: 'severity',
+      label: 'Severity',
+      type: 'select',
+      options: ['low', 'medium', 'high', 'critical'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    {
+      name: 'status',
+      label: 'Status',
+      type: 'select',
+      options: ['active', 'resolved', 'monitoring'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    { name: 'detected_at', label: 'Detected at', type: 'datetime-local' },
+    { name: 'resolved_at', label: 'Resolved at', type: 'datetime-local' },
+    { name: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+};
+
+export function titleize(value: string) {
+  return value.replace(/-/g, '_').replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+export function numericChildId(childRef: string) {
+  return Number(childRef.replace('profile-', ''));
+}
+
+export async function ensureChildProfile(childRef: string) {
+  if (childRef.startsWith('profile-')) {
+    return numericChildId(childRef);
+  }
+  const data = await apiFetch<{ childId: number }>(
+    `/children/${childRef}/ensure-profile`,
+    { method: 'POST' },
+  );
+  return data.childId;
+}
+
+export async function confirmChildProfile(childId: number) {
+  return apiFetch<{ success: boolean }>(`/children/profiles/${childId}/confirm`, {
+    method: 'POST',
+  });
+}
+
+export function normalizeInitialValue(value: unknown) {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return String(value);
+  if (typeof value === 'object') return JSON.stringify(value, null, 2);
+  const text = String(value);
+  if (/^\d{4}-\d{2}-\d{2}T/.test(text)) return text.slice(0, 16);
+  if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
+  return text;
+}
+
+export function payloadFromForm(
+  values: Record<string, string | boolean>,
+  fields: FieldConfig[],
+) {
+  const payload: Record<string, unknown> = {};
+  fields.forEach((field) => {
+    const value = values[field.name];
+    if (field.type === 'checkbox') {
+      payload[field.name] = Boolean(value);
+      return;
+    }
+    if (value === '' || value === undefined) {
+      payload[field.name] = null;
+      return;
+    }
+    if (field.type === 'number') {
+      payload[field.name] = Number(value);
+      return;
+    }
+    if (field.name === 'metadata_json') {
+      try {
+        payload[field.name] = JSON.parse(String(value));
+      } catch {
+        payload[field.name] = String(value);
+      }
+      return;
+    }
+    payload[field.name] = value;
+  });
+  return payload;
+}
+
+export async function listChildProfiles() {
+  const data = await apiFetch<{ children: ChildProfileSummary[] }>('/children/profiles');
+  return data.children;
+}
+
+export async function createChildProfile(payload: Record<string, unknown>) {
+  const data = await apiFetch<{ childId: number }>('/children/profiles', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return data.childId;
+}
+
+export async function updateChildProfile(
+  childId: number,
+  payload: Record<string, unknown>,
+) {
+  await apiFetch(`/children/profiles/${childId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getChildDetail(childRef: string) {
+  const data = await apiFetch<{ child: ChildDetail }>(`/children/${childRef}`);
+  return data.child;
+}
+
+export async function saveBirthHistory(
+  childId: number,
+  payload: Record<string, unknown>,
+) {
+  await apiFetch(`/children/profiles/${childId}/birth-history`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function createChildSectionRecord(
+  childId: number,
+  section: ChildRecordSection,
+  payload: Record<string, unknown>,
+  alertType?: ChildAlertType,
+) {
+  const path =
+    section === 'alerts'
+      ? `/children/profiles/${childId}/alerts/${alertType}`
+      : `/children/profiles/${childId}/${section}`;
+  const data = await apiFetch<{ recordId: number }>(path, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return data.recordId;
+}
+
+export async function updateChildSectionRecord(
+  childId: number,
+  section: ChildRecordSection,
+  recordId: number,
+  payload: Record<string, unknown>,
+  alertType?: ChildAlertType,
+) {
+  const path =
+    section === 'alerts'
+      ? `/children/profiles/${childId}/alerts/${alertType}/${recordId}`
+      : `/children/profiles/${childId}/${section}/${recordId}`;
+  await apiFetch(path, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}

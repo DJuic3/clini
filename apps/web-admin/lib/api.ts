@@ -97,6 +97,18 @@ export async function changePassword(
   });
 }
 
+export async function updateProfile(input: {
+  fullName: string;
+  phone?: string | null;
+  email?: string | null;
+  languagePref: 'en' | 'sn' | 'nd';
+}): Promise<LoginResponse> {
+  return apiFetch<LoginResponse>('/auth/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+}
+
 export async function getCurrentUser(): Promise<AuthUser> {
   const data = await apiFetch<{ user: AuthUser }>('/auth/me');
   return data.user;

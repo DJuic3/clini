@@ -85,14 +85,26 @@ const PREFERRED_VERIFIED_VOICES = [
   'Google US English',
   'Google UK English Female',
   'Google UK English Male',
+  'Google English',
   'Microsoft Aria',
   'Microsoft Jenny',
+  'Microsoft Ava',
+  'Microsoft Emma',
   'Microsoft Sonia',
   'Microsoft Libby',
   'Samantha',
   'Karen',
   'Moira',
   'Daniel',
+];
+const NATURAL_VOICE_KEYWORDS = [
+  'neural',
+  'natural',
+  'enhanced',
+  'premium',
+  'online',
+  'google',
+  'microsoft',
 ];
 
 function isVerifiedSpeechVoice(voice: SpeechSynthesisVoice) {
@@ -115,6 +127,11 @@ function getVerifiedSpeechVoices(voices: SpeechSynthesisVoice[]) {
     .sort((first, second) => {
       const firstName = first.name.toLowerCase();
       const secondName = second.name.toLowerCase();
+      const firstQuality = getNaturalVoiceScore(first);
+      const secondQuality = getNaturalVoiceScore(second);
+      if (firstQuality !== secondQuality) {
+        return secondQuality - firstQuality;
+      }
       const firstPriority = PREFERRED_VERIFIED_VOICES.findIndex((name) =>
         firstName.includes(name.toLowerCase()),
       );
@@ -133,15 +150,55 @@ function getVerifiedSpeechVoices(voices: SpeechSynthesisVoice[]) {
     });
 }
 
+function getEnglishSpeechVoices(voices: SpeechSynthesisVoice[]) {
+  return voices
+    .filter((voice) => voice.lang.toLowerCase().startsWith('en'))
+    .sort((first, second) => {
+      const qualityDifference =
+        getNaturalVoiceScore(second) - getNaturalVoiceScore(first);
+      if (qualityDifference !== 0) return qualityDifference;
+      return first.name.localeCompare(second.name);
+    });
+}
+
+function getAvailableSpeechVoices(voices: SpeechSynthesisVoice[]) {
+  const verifiedVoices = getVerifiedSpeechVoices(voices);
+  return verifiedVoices.length > 0 ? verifiedVoices : getEnglishSpeechVoices(voices);
+}
+
+function getNaturalVoiceScore(voice: SpeechSynthesisVoice) {
+  const text = `${voice.name} ${voice.voiceURI}`.toLowerCase();
+  const keywordScore = NATURAL_VOICE_KEYWORDS.reduce(
+    (score, keyword) => score + (text.includes(keyword) ? 3 : 0),
+    0,
+  );
+  const preferredScore =
+    PREFERRED_VERIFIED_VOICES.findIndex((name) =>
+      text.includes(name.toLowerCase()),
+    ) === -1
+      ? 0
+      : 8;
+  const languageScore = ['en-us', 'en-gb', 'en-za', 'en-zw'].includes(
+    voice.lang.toLowerCase(),
+  )
+    ? 2
+    : 0;
+
+  return keywordScore + preferredScore + languageScore + (voice.localService ? 1 : 0);
+}
+
 function chooseNaturalVoice(voices: SpeechSynthesisVoice[]) {
   const verifiedVoices = getVerifiedSpeechVoices(voices);
+  const fallbackEnglishVoices = getEnglishSpeechVoices(voices);
+  const availableVoices =
+    verifiedVoices.length > 0 ? verifiedVoices : fallbackEnglishVoices;
   return (
-    verifiedVoices.find((voice) =>
+    availableVoices.find((voice) =>
       PREFERRED_VERIFIED_VOICES.some((name) =>
         voice.name.toLowerCase().includes(name.toLowerCase()),
       ),
     ) ||
-    verifiedVoices[0] ||
+    availableVoices[0] ||
     null
   );
 }
@@ -206,11 +263,41 @@ function buildSpokenReply(response: AssistantResponse) {
   ].join(' ');
 }
 
+function speechSentenceParts(text: string) {
+  return text
+    .replace(/\s+/g, ' ')
+    .replace(/[:;]+/g, '.')
+    .split(/(?<=[.!?])\s+/)
+    .flatMap((sentence) => {
+      const words = sentence.trim().split(/\s+/).filter(Boolean);
+      if (words.length <= 18) return [sentence.trim()];
+      const chunks: string[] = [];
+      for (let index = 0; index < words.length; index += 14) {
+        chunks.push(words.slice(index, index + 14).join(' '));
+      }
+      return chunks;
+    })
+    .map((sentence) => sentence.replace(/[.!?]*$/, '.'))
+    .filter(Boolean);
+}
+
+function makeNaturalSpokenText(text: string) {
+  return speechSentenceParts(text)
+    .map((sentence) =>
+      sentence
+        .replace(/\bdo not\b/gi, "don't")
+        .replace(/\bcannot\b/gi, "can't")
+        .replace(/\bshould not\b/gi, "shouldn't"),
+    )
+    .join(' ');
+}
+
 export default function VoiceTestPage() {
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const keepListeningRef = useRef(false);
   const acceptingTranscriptRef = useRef(false);
   const recognitionSessionRef = useRef(0);
+  const speechSessionRef = useRef(0);
   const restartListeningTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -218,6 +305,7 @@ export default function VoiceTestPage() {
   const [speechVoices, setSpeechVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [recognitionLang, setRecognitionLang] = useState('en-ZW');
   const [selectedVoiceURI, setSelectedVoiceURI] = useState('');
+  const [naturalVoiceMode, setNaturalVoiceMode] = useState(true);
   const [listening, setListening] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [question, setQuestion] = useState('');
@@ -237,16 +325,16 @@ export default function VoiceTestPage() {
 
     function loadVoices() {
       const voices = window.speechSynthesis.getVoices();
-      const verifiedVoices = getVerifiedSpeechVoices(voices);
-      setSpeechVoices(verifiedVoices);
+      const availableVoices = getAvailableSpeechVoices(voices);
+      setSpeechVoices(availableVoices);
       setSelectedVoiceURI((current) => {
         if (
           current &&
-          verifiedVoices.some((voice) => voice.voiceURI === current)
+          availableVoices.some((voice) => voice.voiceURI === current)
         ) {
           return current;
         }
-        return chooseNaturalVoice(verifiedVoices)?.voiceURI || '';
+        return chooseNaturalVoice(availableVoices)?.voiceURI || '';
       });
     }
 
@@ -261,10 +349,19 @@ export default function VoiceTestPage() {
         clearTimeout(restartListeningTimeoutRef.current);
       }
       recognitionRef.current?.stop();
+      speechSessionRef.current += 1;
       window.speechSynthesis.cancel();
       window.speechSynthesis.onvoiceschanged = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (!naturalVoiceMode || speechVoices.length === 0) return;
+    const naturalVoice = chooseNaturalVoice(speechVoices);
+    if (naturalVoice) {
+      setSelectedVoiceURI(naturalVoice.voiceURI);
+    }
+  }, [naturalVoiceMode, speechVoices]);
 
   function clearListeningRestart() {
     if (!restartListeningTimeoutRef.current) return;
@@ -421,40 +518,58 @@ export default function VoiceTestPage() {
     setInterimTranscript('');
   }
 
-  function speak(text: string) {
+  function speak(text: string, voiceURIOverride?: string) {
     if (!('speechSynthesis' in window)) {
       setError('Speech output is not supported in this browser.');
       return;
     }
 
     stopListening();
+    speechSessionRef.current += 1;
+    const speechSessionId = speechSessionRef.current;
     window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'en-US';
-    utterance.rate = 0.88;
-    utterance.pitch = 1.04;
-    utterance.volume = 0.95;
+    window.speechSynthesis.resume();
 
     const voice =
-      speechVoices.find((item) => item.voiceURI === selectedVoiceURI) ||
+      speechVoices.find(
+        (item) => item.voiceURI === (voiceURIOverride || selectedVoiceURI),
+      ) ||
       chooseNaturalVoice(speechVoices);
-    if (!voice) {
-      setError(
-        'No verified English voice is available. Enable a Google, Microsoft, or Apple/Siri voice in your browser or system settings.',
-      );
-      return;
-    }
-
-    utterance.voice = voice;
-    utterance.lang = voice.lang;
-    utterance.onend = () => setSpeaking(false);
-    utterance.onerror = () => setSpeaking(false);
 
     setSpeaking(true);
-    window.speechSynthesis.speak(utterance);
+    setError('');
+
+    const spokenText = naturalVoiceMode ? makeNaturalSpokenText(text) : text;
+    const chunks = speechSentenceParts(spokenText);
+    const speakChunk = (index: number) => {
+      if (speechSessionRef.current !== speechSessionId) return;
+      if (index >= chunks.length) {
+        setSpeaking(false);
+        return;
+      }
+
+      const utterance = new SpeechSynthesisUtterance(chunks[index]);
+      utterance.lang = voice?.lang || 'en-US';
+      utterance.rate = naturalVoiceMode ? 0.92 : 0.88;
+      utterance.pitch = naturalVoiceMode ? 1 : 1.04;
+      utterance.volume = 0.96;
+      if (voice) {
+        utterance.voice = voice;
+      }
+      utterance.onend = () => {
+        setTimeout(() => speakChunk(index + 1), naturalVoiceMode ? 120 : 40);
+      };
+      utterance.onerror = () => {
+        setSpeaking(false);
+      };
+      window.speechSynthesis.speak(utterance);
+    };
+
+    speakChunk(0);
   }
 
   function stopSpeaking() {
+    speechSessionRef.current += 1;
     window.speechSynthesis.cancel();
     setSpeaking(false);
   }
@@ -577,8 +692,8 @@ export default function VoiceTestPage() {
             >
               <option value="" disabled>
                 {speechVoices.length > 0
-                  ? 'Select a verified voice'
-                  : 'No verified voice available'}
+                  ? 'Select a voice'
+                  : 'Using browser default voice'}
               </option>
               {speechVoices.map((voice) => (
                 <option key={voice.voiceURI} value={voice.voiceURI}>
@@ -587,9 +702,50 @@ export default function VoiceTestPage() {
               ))}
             </select>
             <p className="muted" style={{ marginTop: 8 }}>
-              Only verified Google, Microsoft, and Apple/Siri English voices
-              are shown.
+              Verified Google, Microsoft, and Apple/Siri English voices are
+              preferred. If none are available, the browser default voice will
+              still be used.
             </p>
+          </div>
+
+          <div className="card" style={{ marginTop: 16, padding: 18, boxShadow: 'none' }}>
+            <label
+              style={{
+                alignItems: 'center',
+                display: 'flex',
+                gap: 10,
+                fontWeight: 700,
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={naturalVoiceMode}
+                onChange={(event) => setNaturalVoiceMode(event.target.checked)}
+              />
+              Natural voice mode
+            </label>
+            <p className="muted" style={{ marginTop: 8 }}>
+              Uses shorter spoken sentences, slightly slower pacing, normal pitch,
+              and automatically prefers natural, neural, enhanced, Google, or
+              Microsoft voices when available.
+            </p>
+            <button
+              className="btn secondary"
+              type="button"
+              onClick={() => {
+                const naturalVoice = chooseNaturalVoice(speechVoices);
+                if (naturalVoice) {
+                  setSelectedVoiceURI(naturalVoice.voiceURI);
+                  speak(
+                    'This is the natural voice mode. I will speak more slowly and clearly.',
+                    naturalVoice.voiceURI,
+                  );
+                }
+              }}
+              disabled={speechVoices.length === 0 || speaking}
+            >
+              Auto-select and preview best voice
+            </button>
           </div>
 
           <div className="field" style={{ marginTop: 18 }}>

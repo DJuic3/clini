@@ -2,7 +2,7 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
 const TOKEN_COOKIE = 'clini_voice_token';
-const PUBLIC_PATHS = new Set(['/', '/forgot-password', '/logo.png']);
+const PUBLIC_PATHS = new Set(['/', '/forgot-password', '/reset-password', '/logo.png']);
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

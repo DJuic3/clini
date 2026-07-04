@@ -1,10 +1,11 @@
 'use client';
 
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import AppShell from '@/components/AppShell';
 import { apiFetch, getStoredUser } from '@/lib/api';
+import { isOverdueFollowUp } from '@/lib/referrals';
 
 interface ReferralDetail {
   id: number;
@@ -27,6 +28,15 @@ interface ReferralDetail {
   recommended_action: string | null;
   rationale: string | null;
   model_version: string | null;
+  facility_name: string | null;
+  assigned_to_user_id: number | null;
+  assigned_to_name: string | null;
+  transfer_facility_id: number | null;
+  transfer_facility_name: string | null;
+  follow_up_at: string | null;
+  escalated_at: string | null;
+  escalation_reason: string | null;
+  workflow_notes: string | null;
 }
 
 function parseSymptoms(value: ReferralDetail['symptoms_json']) {
@@ -42,9 +52,6 @@ function parseSymptoms(value: ReferralDetail['symptoms_json']) {
 export default function ReferralDetailPage() {
   const params = useParams<{ id: string }>();
   const [referral, setReferral] = useState<ReferralDetail | null>(null);
-  const [status, setStatus] =
-    useState<'accepted' | 'completed' | 'cancelled'>('accepted');
-  const [outcomeNotes, setOutcomeNotes] = useState('');
   const [error, setError] = useState('');
   const user = getStoredUser();
   const canReview = user?.permissions.includes('referral:review');
@@ -55,7 +62,6 @@ export default function ReferralDetailPage() {
         `/referrals/${params.id}`,
       );
       setReferral(data.referral);
-      setOutcomeNotes(data.referral.outcome_notes || '');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load referral');
     }
@@ -70,31 +76,31 @@ export default function ReferralDetailPage() {
     [referral],
   );
 
-  async function onReview(e: FormEvent) {
-    e.preventDefault();
-    setError('');
-    try {
-      await apiFetch(`/referrals/${params.id}/review`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          status,
-          outcomeNotes: outcomeNotes || undefined,
-        }),
-      });
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update referral');
-    }
-  }
-
   return (
     <AppShell>
       <div className="grid" style={{ gap: 20 }}>
         <div className="card">
-          <Link href="/referrals" className="muted">
-            ← Back to referrals
-          </Link>
-          <h2>Referral #{params.id}</h2>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              gap: 12,
+              alignItems: 'flex-start',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div>
+              <Link href="/referrals" className="muted">
+                ← Back to referrals
+              </Link>
+              <h2>Referral #{params.id}</h2>
+            </div>
+            {canReview ? (
+              <Link className="btn" href={`/referrals/${params.id}/edit`}>
+                Edit referral
+              </Link>
+            ) : null}
+          </div>
           {error ? <p className="error">{error}</p> : null}
           {!referral ? (
             <p className="muted">Loading referral…</p>
@@ -140,37 +146,49 @@ export default function ReferralDetailPage() {
               </p>
             </div>
 
-            {canReview ? (
-              <div className="card">
-                <h2 style={{ marginTop: 0 }}>Review referral</h2>
-                <form onSubmit={onReview} className="grid" style={{ gap: 0 }}>
-                  <div className="field">
-                    <label className="label">Status</label>
-                    <select
-                      className="input"
-                      value={status}
-                      onChange={(e) => setStatus(e.target.value as typeof status)}
-                    >
-                      <option value="accepted">Accepted</option>
-                      <option value="completed">Completed</option>
-                      <option value="cancelled">Cancelled</option>
-                    </select>
-                  </div>
-                  <div className="field">
-                    <label className="label">Outcome notes</label>
-                    <textarea
-                      className="input"
-                      rows={4}
-                      value={outcomeNotes}
-                      onChange={(e) => setOutcomeNotes(e.target.value)}
-                    />
-                  </div>
-                  <button className="btn" type="submit">
-                    Save review
-                  </button>
-                </form>
+            <div className="card">
+              <h2 style={{ marginTop: 0 }}>Workflow</h2>
+              <div className="grid grid-4">
+                <div className="stat">
+                  <h3>Assigned to</h3>
+                  <p style={{ fontSize: '1.1rem' }}>
+                    {referral.assigned_to_name || 'Unassigned'}
+                  </p>
+                </div>
+                <div className="stat">
+                  <h3>Transfer facility</h3>
+                  <p style={{ fontSize: '1.1rem' }}>
+                    {referral.transfer_facility_name || referral.facility_name || '—'}
+                  </p>
+                </div>
+                <div className="stat">
+                  <h3>Follow-up</h3>
+                  <p style={{ fontSize: '1rem' }}>
+                    {referral.follow_up_at
+                      ? new Date(referral.follow_up_at).toLocaleString()
+                      : '—'}
+                  </p>
+                </div>
+                <div className="stat">
+                  <h3>Escalation</h3>
+                  <p style={{ fontSize: '1.1rem' }}>
+                    {referral.escalated_at ? 'Escalated' : 'Not escalated'}
+                  </p>
+                </div>
               </div>
-            ) : null}
+              {isOverdueFollowUp(referral.follow_up_at) &&
+              !['completed', 'cancelled'].includes(referral.status) ? (
+                <p className="error">This referral follow-up is overdue.</p>
+              ) : null}
+              {referral.escalation_reason ? (
+                <p>
+                  <strong>Escalation reason:</strong> {referral.escalation_reason}
+                </p>
+              ) : null}
+              {referral.workflow_notes ? (
+                <p className="muted">Workflow notes: {referral.workflow_notes}</p>
+              ) : null}
+            </div>
 
             <div className="card">
               <h2 style={{ marginTop: 0 }}>Encounter context</h2>

@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import AppShell from '@/components/AppShell';
 import { type ChildDetail, getChildDetail } from '@/lib/user-admin';
+import { confirmChildProfile } from '@/lib/child-records';
 
 type ChildTab =
   | 'overview'
@@ -64,10 +65,14 @@ function RecordTable({
   title,
   records,
   emptyText,
+  createHref,
+  editHrefFor,
 }: {
   title: string;
   records: Array<Record<string, unknown>>;
   emptyText: string;
+  createHref?: string;
+  editHrefFor?: (record: Record<string, unknown>) => string;
 }) {
   const columns = Array.from(
     records.reduce((set, record) => {
@@ -78,7 +83,22 @@ function RecordTable({
 
   return (
     <div className="card">
-      <h3 style={{ marginTop: 0 }}>{title}</h3>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          gap: 12,
+          alignItems: 'center',
+          flexWrap: 'wrap',
+        }}
+      >
+        <h3 style={{ marginTop: 0 }}>{title}</h3>
+        {createHref ? (
+          <Link className="btn secondary" href={createHref}>
+            Add
+          </Link>
+        ) : null}
+      </div>
       {records.length === 0 ? (
         <p>{emptyText}</p>
       ) : (
@@ -88,6 +108,7 @@ function RecordTable({
               {columns.map((column) => (
                 <th key={column}>{titleize(column)}</th>
               ))}
+              {editHrefFor ? <th>Actions</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -96,6 +117,13 @@ function RecordTable({
                 {columns.map((column) => (
                   <td key={column}>{displayValue(record[column])}</td>
                 ))}
+                {editHrefFor ? (
+                  <td>
+                    <Link className="btn secondary" href={editHrefFor(record)}>
+                      Edit
+                    </Link>
+                  </td>
+                ) : null}
               </tr>
             ))}
           </tbody>
@@ -111,6 +139,7 @@ export default function ChildDetailPage() {
   const [child, setChild] = useState<ChildDetail | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [confirming, setConfirming] = useState(false);
   const [activeTab, setActiveTab] = useState<ChildTab>('overview');
 
   useEffect(() => {
@@ -128,11 +157,39 @@ export default function ChildDetailPage() {
 
   const profile = child?.profile || {};
   const latestEncounter = child?.latestEncounter;
+  const canEditProfile = child?.sourceType === 'profile';
+  const canAddRecords = child?.sourceType === 'profile' || child?.sourceType === 'encounter';
+  const needsProfileConfirmation =
+    canEditProfile && !child?.profile?.profile_confirmed_at;
   const alertCount =
     (child?.allergies.length || 0) +
     (child?.conditions.length || 0) +
     (child?.medications.length || 0) +
     (child?.riskFlags.length || 0);
+
+  async function confirmProfile() {
+    if (!child?.profile?.id) return;
+    setConfirming(true);
+    setError('');
+    try {
+      await confirmChildProfile(Number(child.profile.id));
+      setChild((current) =>
+        current
+          ? {
+              ...current,
+              profile: {
+                ...current.profile,
+                profile_confirmed_at: new Date().toISOString(),
+              },
+            }
+          : current,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to confirm profile');
+    } finally {
+      setConfirming(false);
+    }
+  }
 
   return (
     <AppShell>
@@ -159,9 +216,22 @@ export default function ChildDetailPage() {
                 immunizations, medical alerts, records, and visits.
               </p>
             </div>
-            <Link className="btn secondary" href="/users">
-              Back to users
-            </Link>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <Link className="btn secondary" href="/children">
+                Children
+              </Link>
+              <Link className="btn secondary" href="/users">
+                Back to users
+              </Link>
+              <button className="btn secondary" type="button" onClick={() => window.print()}>
+                Print health card
+              </button>
+              {canEditProfile ? (
+                <Link className="btn" href={`/children/${childId}/edit`}>
+                  Edit profile
+                </Link>
+              ) : null}
+            </div>
           </div>
         </div>
 
@@ -178,6 +248,58 @@ export default function ChildDetailPage() {
 
         {child ? (
           <>
+            <section className="print-summary">
+              <h1>Child Health Card</h1>
+              <div className="print-grid">
+                <div>
+                  <strong>Name</strong>
+                  <p>{displayValue(child.profile?.full_name)}</p>
+                </div>
+                <div>
+                  <strong>Sex</strong>
+                  <p>{displayValue(child.profile?.sex)}</p>
+                </div>
+                <div>
+                  <strong>Date of birth</strong>
+                  <p>{displayValue(child.profile?.date_of_birth)}</p>
+                </div>
+                <div>
+                  <strong>Guardian</strong>
+                  <p>{displayValue(child.profile?.guardian_names)}</p>
+                </div>
+                <div>
+                  <strong>Latest risk</strong>
+                  <p>{displayValue(latestEncounter?.riskLevel)}</p>
+                </div>
+                <div>
+                  <strong>Alerts</strong>
+                  <p>{alertCount}</p>
+                </div>
+              </div>
+            </section>
+            {needsProfileConfirmation ? (
+              <div className="card clinical-confirmation">
+                <h3 style={{ marginTop: 0 }}>Confirm child profile details</h3>
+                <p className="muted">
+                  Confirm the child name, sex, date of birth, and guardian link.
+                  This is especially important for records converted from voice
+                  encounters where age or relationship details may be estimated.
+                </p>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <Link className="btn secondary" href={`/children/${childId}/edit`}>
+                    Review profile
+                  </Link>
+                  <button
+                    className="btn"
+                    type="button"
+                    onClick={confirmProfile}
+                    disabled={confirming}
+                  >
+                    {confirming ? 'Confirming...' : 'Mark confirmed'}
+                  </button>
+                </div>
+              </div>
+            ) : null}
             <div className="card">
               <div className="grid grid-4">
                 <div className="stat">
@@ -220,7 +342,22 @@ export default function ChildDetailPage() {
               <div className="card">
                 <div className="grid" style={{ gap: 20 }}>
                   <div>
-                    <h3 className="section-heading">Profile</h3>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <h3 className="section-heading">Profile</h3>
+                      {canEditProfile ? (
+                        <Link className="btn secondary" href={`/children/${childId}/edit`}>
+                          Edit profile
+                        </Link>
+                      ) : null}
+                    </div>
                     <p className="muted">
                       Core child identity and registration information.
                     </p>
@@ -228,7 +365,32 @@ export default function ChildDetailPage() {
                   </div>
 
                   <div>
-                    <h3 className="section-heading">Birth history</h3>
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <h3 className="section-heading">Birth history</h3>
+                      {canEditProfile ? (
+                        <Link
+                          className="btn secondary"
+                          href={`/children/${childId}/birth-history/edit`}
+                        >
+                          Edit birth history
+                        </Link>
+                      ) : canAddRecords ? (
+                        <Link
+                          className="btn secondary"
+                          href={`/children/${childId}/birth-history/edit`}
+                        >
+                          Add birth history
+                        </Link>
+                      ) : null}
+                    </div>
                     <p className="muted">
                       Birth details and early-life clinical context.
                     </p>
@@ -253,6 +415,15 @@ export default function ChildDetailPage() {
                 title="Visits and health records"
                 records={child.healthRecords}
                 emptyText="No visits or health records found."
+                createHref={
+                  canAddRecords ? `/children/${childId}/health-records/new` : undefined
+                }
+                editHrefFor={
+                  canEditProfile
+                    ? (record) =>
+                        `/children/${childId}/health-records/${record.id}/edit`
+                    : undefined
+                }
               />
             ) : null}
 
@@ -261,6 +432,12 @@ export default function ChildDetailPage() {
                 title="Growth monitoring"
                 records={child.growth}
                 emptyText="No growth records found."
+                createHref={canAddRecords ? `/children/${childId}/growth/new` : undefined}
+                editHrefFor={
+                  canEditProfile
+                    ? (record) => `/children/${childId}/growth/${record.id}/edit`
+                    : undefined
+                }
               />
             ) : null}
 
@@ -269,6 +446,12 @@ export default function ChildDetailPage() {
                 title="Feeding records"
                 records={child.feeding}
                 emptyText="No feeding records found."
+                createHref={canAddRecords ? `/children/${childId}/feeding/new` : undefined}
+                editHrefFor={
+                  canEditProfile
+                    ? (record) => `/children/${childId}/feeding/${record.id}/edit`
+                    : undefined
+                }
               />
             ) : null}
 
@@ -277,6 +460,15 @@ export default function ChildDetailPage() {
                 title="Immunization records"
                 records={child.immunizations}
                 emptyText="No immunization records found."
+                createHref={
+                  canAddRecords ? `/children/${childId}/immunizations/new` : undefined
+                }
+                editHrefFor={
+                  canEditProfile
+                    ? (record) =>
+                        `/children/${childId}/immunizations/${record.id}/edit`
+                    : undefined
+                }
               />
             ) : null}
 
@@ -286,26 +478,71 @@ export default function ChildDetailPage() {
                   title="Allergies"
                   records={child.allergies}
                   emptyText="No allergies recorded."
+                  createHref={
+                    canAddRecords ? `/children/${childId}/alerts/new?type=allergies` : undefined
+                  }
+                  editHrefFor={
+                    canEditProfile
+                      ? (record) =>
+                          `/children/${childId}/alerts/${record.id}/edit?type=allergies`
+                      : undefined
+                  }
                 />
                 <RecordTable
                   title="Chronic conditions"
                   records={child.conditions}
                   emptyText="No chronic conditions recorded."
+                  createHref={
+                    canAddRecords ? `/children/${childId}/alerts/new?type=conditions` : undefined
+                  }
+                  editHrefFor={
+                    canEditProfile
+                      ? (record) =>
+                          `/children/${childId}/alerts/${record.id}/edit?type=conditions`
+                      : undefined
+                  }
                 />
                 <RecordTable
                   title="Current and past medications"
                   records={child.medications}
                   emptyText="No medications recorded."
+                  createHref={
+                    canAddRecords ? `/children/${childId}/alerts/new?type=medications` : undefined
+                  }
+                  editHrefFor={
+                    canEditProfile
+                      ? (record) =>
+                          `/children/${childId}/alerts/${record.id}/edit?type=medications`
+                      : undefined
+                  }
                 />
                 <RecordTable
                   title="Past illnesses"
                   records={child.illnesses}
                   emptyText="No past illnesses recorded."
+                  createHref={
+                    canAddRecords ? `/children/${childId}/alerts/new?type=illnesses` : undefined
+                  }
+                  editHrefFor={
+                    canEditProfile
+                      ? (record) =>
+                          `/children/${childId}/alerts/${record.id}/edit?type=illnesses`
+                      : undefined
+                  }
                 />
                 <RecordTable
                   title="Risk flags"
                   records={child.riskFlags}
                   emptyText="No risk flags recorded."
+                  createHref={
+                    canAddRecords ? `/children/${childId}/alerts/new?type=risk-flags` : undefined
+                  }
+                  editHrefFor={
+                    canEditProfile
+                      ? (record) =>
+                          `/children/${childId}/alerts/${record.id}/edit?type=risk-flags`
+                      : undefined
+                  }
                 />
               </div>
             ) : null}
@@ -315,6 +552,12 @@ export default function ChildDetailPage() {
                 title="Guardians"
                 records={child.guardians}
                 emptyText="No guardians recorded."
+                createHref={canAddRecords ? `/children/${childId}/guardians/new` : undefined}
+                editHrefFor={
+                  canEditProfile
+                    ? (record) => `/children/${childId}/guardians/${record.id}/edit`
+                    : undefined
+                }
               />
             ) : null}
           </>

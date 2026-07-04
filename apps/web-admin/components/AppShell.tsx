@@ -1,6 +1,7 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { AuthUser } from '@clini_voice_ai/shared';
 import {
@@ -10,12 +11,14 @@ import {
 } from '@clini_voice_ai/shared';
 import { clearSession, getCurrentUser, getToken, setSession } from '@/lib/api';
 import Sidebar from '@/components/Sidebar';
+import { getNotificationSummary } from '@/lib/admin-suite';
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -65,6 +68,13 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [user, pathname, router]);
 
+  useEffect(() => {
+    if (!user) return;
+    getNotificationSummary()
+      .then((summary) => setUnreadNotifications(summary.unread))
+      .catch(() => setUnreadNotifications(0));
+  }, [user, pathname]);
+
   function logout() {
     clearSession();
     router.replace('/');
@@ -105,6 +115,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <p className="page-subtitle">{current.description}</p>
             ) : null}
           </div>
+          <Link className="notification-pill" href="/notifications">
+            Alerts
+            {unreadNotifications > 0 ? <span>{unreadNotifications}</span> : null}
+          </Link>
         </header>
 
         <main className="app-content">{children}</main>

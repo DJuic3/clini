@@ -103,29 +103,32 @@ export default function LoginPage() {
           <div className="login-brand">
             <img src="/logo.png" alt="CliniVoice AI logo" className="login-logo" />
             <div>
-              <p className="login-kicker">Maternal & child health triage</p>
-              <h1 className="hero-title">CliniVoice AI</h1>
+              <p className="login-kicker">CliniVoice AI platform</p>
+              <h1 className="hero-title">
+                Clinical operations, triage and records in one secure console
+              </h1>
             </div>
           </div>
           <p className="login-hero-copy">
-            A voice-first clinical assistant for safer maternal and under-5 child
-            triage, record lookup, facility workflows, and health guidance.
+            Support maternal and under-5 child care with voice-assisted triage,
+            structured patient records, clinical protocols, referrals, and
+            operational reporting.
           </p>
           <div className="login-feature-grid">
             <div className="login-feature">
-              <span>01</span>
-              <strong>Voice triage</strong>
-              <p>Ask health, medicine, and danger-sign questions naturally.</p>
+              <span>Clinical</span>
+              <strong>Guided triage</strong>
+              <p>Capture symptoms, flag danger signs, and support care decisions.</p>
             </div>
             <div className="login-feature">
-              <span>02</span>
-              <strong>Patient records</strong>
-              <p>Look up mothers, children, visits, and linked case records.</p>
+              <span>Records</span>
+              <strong>Mother and child profiles</strong>
+              <p>Review users, children, visits, guardians, and linked cases.</p>
             </div>
             <div className="login-feature">
-              <span>03</span>
-              <strong>Clinic insights</strong>
-              <p>Track users, roles, protocols, models, facilities, and referrals.</p>
+              <span>Admin</span>
+              <strong>Facility management</strong>
+              <p>Manage roles, protocols, models, facilities, and referrals.</p>
             </div>
           </div>
         </section>
@@ -134,8 +137,8 @@ export default function LoginPage() {
           <div className="login-card-header">
             <img src="/logo.png" alt="" className="login-card-logo" />
             <div>
-              <h2>Welcome back</h2>
-              <p className="muted">Sign in to the clinical admin console.</p>
+              <h2>Sign in</h2>
+              <p className="muted">Access your CliniVoice AI workspace.</p>
             </div>
           </div>
           <form onSubmit={onSubmit} style={{ marginTop: 22 }}>

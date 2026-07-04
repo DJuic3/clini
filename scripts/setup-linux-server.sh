@@ -3,6 +3,7 @@ set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 API_URL="${NEXT_PUBLIC_API_URL:-http://localhost:4000}"
+ADMIN_URL="${WEB_ADMIN_URL:-http://localhost:3000}"
 USE_DOCKER_DB=1
 RUN_SEED=0
 INSTALL_PACKAGES=0
@@ -18,6 +19,7 @@ Run from anywhere inside the cloned project:
 
 Options:
   --api-url URL          Public API URL for the web admin, e.g. https://api.example.com
+  --admin-url URL        Public web admin URL for reset links, e.g. https://admin.example.com
   --no-docker-db        Do not start the bundled MySQL Docker container
   --seed-demo-data      Run demo seed scripts after migrations
   --install-packages    Install basic Ubuntu/Debian packages with apt
@@ -55,6 +57,11 @@ while [[ $# -gt 0 ]]; do
     --api-url)
       API_URL="${2:-}"
       [[ -n "$API_URL" ]] || fail "--api-url requires a value"
+      shift 2
+      ;;
+    --admin-url)
+      ADMIN_URL="${2:-}"
+      [[ -n "$ADMIN_URL" ]] || fail "--admin-url requires a value"
       shift 2
       ;;
     --no-docker-db)
@@ -110,12 +117,13 @@ log "Preparing .env"
 if [[ ! -f ".env" ]]; then
   cp ".env.example" ".env"
   JWT_SECRET="$(node -e "console.log(require('crypto').randomBytes(48).toString('hex'))")"
-  API_URL="$API_URL" JWT_SECRET="$JWT_SECRET" node <<'NODE'
+  API_URL="$API_URL" ADMIN_URL="$ADMIN_URL" JWT_SECRET="$JWT_SECRET" node <<'NODE'
 const fs = require('fs');
 const envPath = '.env';
 let text = fs.readFileSync(envPath, 'utf8');
 const updates = {
   JWT_SECRET: process.env.JWT_SECRET,
+  WEB_ADMIN_URL: process.env.ADMIN_URL,
   NEXT_PUBLIC_API_URL: process.env.API_URL,
   EXPO_PUBLIC_API_URL: process.env.API_URL,
 };

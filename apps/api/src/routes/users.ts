@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { z } from 'zod';
 import { isRoleCode } from '@clini_voice_ai/shared';
+import { pool } from '../config/db';
 import { authenticate, requirePermissions } from '../middleware/auth';
 import {
   assignRole,
@@ -19,9 +21,15 @@ import {
   summarizeSymptoms,
 } from '../services/childRecordService';
 import { writeAudit } from '../utils/audit';
+import { createNotification } from '../services/notificationService';
+import { buildResetUrl, deliverPasswordReset } from '../services/resetDeliveryService';
 
 const router = Router();
 const DEFAULT_INITIAL_PASSWORD = 'password';
+
+function hashToken(token: string) {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
 
 router.use(authenticate);
 
@@ -292,5 +300,61 @@ router.post(
     return res.json({ success: true });
   },
 );
+
+router.post('/:id/password-reset', requirePermissions('user:manage'), async (req, res) => {
+  const userId = Number(req.params.id);
+  const user = await getUserForAdmin(userId);
+  if (!user) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  const token = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashToken(token);
+  await pool.query(
+    `INSERT INTO password_reset_tokens (
+       user_id, token_hash, requested_by_user_id, expires_at
+     )
+     VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 2 HOUR))`,
+    [userId, tokenHash, req.user!.id],
+  );
+  const resetUrl = buildResetUrl(token);
+  const delivery = await deliverPasswordReset({
+    user,
+    resetUrl,
+    requestedByUserId: req.user!.id,
+  });
+  await pool.query(
+    `UPDATE password_reset_tokens
+     SET delivery_channel = ?, delivery_status = ?,
+         delivered_at = IF(? = 'delivered', NOW(), delivered_at),
+         delivery_error = ?
+     WHERE token_hash = ?`,
+    [delivery.channel, delivery.status, delivery.status, delivery.error || null, tokenHash],
+  );
+
+  await writeAudit({
+    userId: req.user!.id,
+    action: 'user.password_reset_created',
+    resourceType: 'user',
+    resourceId: userId,
+  });
+
+  await createNotification({
+    userId,
+    type: 'password_reset',
+    title: 'Password reset created',
+    message: 'An administrator created a password reset link for your account.',
+    resourceType: 'user',
+    resourceId: userId,
+    severity: 'warning',
+  });
+
+  return res.json({
+    resetToken: token,
+    resetUrl,
+    deliveryStatus: delivery.status,
+    expiresInHours: 2,
+  });
+});
 
 export default router;

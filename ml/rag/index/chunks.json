@@ -12526,6 +12526,26 @@
     }
   },
   {
+    "source": "medicine_mother_child_age_bands.jsonl",
+    "source_type": "qa",
+    "chunk_id": 38,
+    "text": "Q: I'm pregnant what kind of medication can I take that does not harm my child?\nQ: I'm pregnant what medication can I take that does not have my child?\nQ: I am pregnant what medicine can I take that will not harm my baby?\nQ: What medication is safe for my unborn baby while I am pregnant?\nQ: What medicine can a pregnant woman take without hurting the baby?\nQ: Which pain medicine is safest in pregnancy for the baby?\nQ: What can I take for pain or fever while pregnant that is safe for my child?\nQ: Can I take tablets while pregnant without harming my unborn child?\nQ: What drugs should I avoid while pregnant so I do not harm the baby?\nQ: I am pregnant and need medicine, what is safe for the baby?\nQ: Which medication will not affect my pregnancy?\nQ: What medicine can I use during pregnancy that is safe for the fetus?\nQ: What can I take when pregnant that will not damage my child?\nQ: Can pregnant mothers take medicine without harming the baby?\nQ: I am pregnant, which medication should I ask for that is safe?\nQ: What medicine is safe in pregnancy for headache or fever?\nQ: What medication can I take while pregnant if I am worried about the baby?\nQ: Can I take over the counter medicine while pregnant without hurting my baby?\nQ: What kind of medicine is safe for pregnancy?\nQ: What medication is dangerous during pregnancy?\nA: During pregnancy, do not start a medicine just because it is common or over-the-counter. The safest choice depends on the symptom, the stage of pregnancy, your health conditions, and the exact medicine. Paracetamol is commonly used for pain or fever in pregnancy when needed and used as directed, but you should still check the label and avoid combining products. Avoid ibuprofen, aspirin for ordinary pain relief, herbal remedies, and old or shared medicines unless a doctor, midwife, or pharmacist says they are suitable. Do not stop prescribed medicine without medical advice.\nNext action: Tell a doctor, midwife, or pharmacist that you are pregnant and ask which medicine is safe for your symptom before taking it. Seek urgent care for severe headache, blurred vision, heavy bleeding, severe abdominal pain, high fever, shortness of breath, convulsions, or reduced fetal movement.\nRed flags: severe headache, blurred vision, heavy bleeding, severe abdominal pain, high fever, shortness of breath, convulsions, reduced fetal movement",
+    "metadata": {
+      "id": "medicine_pregnancy_safe_for_baby_general",
+      "domain": "maternal",
+      "intent": "medicine_safety_pregnancy_safe_for_baby",
+      "tags": [
+        "medicine",
+        "pregnancy",
+        "safe_for_baby",
+        "unborn_child",
+        "fetus",
+        "voice_variant",
+        "maternal"
+      ]
+    }
+  },
+  {
     "source": "under5_web_health_qa.jsonl",
     "source_type": "qa",
     "chunk_id": 0,
@@ -12794,6 +12814,23 @@
         "under5",
         "fever",
         "urgent_referral"
+      ]
+    }
+  },
+  {
+    "source": "system_child_relationship_questions_1000.jsonl",
+    "source_type": "qa",
+    "chunk_id": 0,
+    "text": "Q: does Makanaka Chuma have a child in the system\nQ: does Makanaka Chuma have any child in the system\nQ: does Makanaka Chuma have children in the system\nQ: does Makanaka Chuma have a child record\nQ: does Makanaka Chuma have any child records\nQ: does Makanaka Chuma have child records linked\nQ: does Makanaka Chuma have a child profile\nQ: does Makanaka Chuma have children registered\nQ: does Makanaka Chuma have a baby in the system\nQ: does Makanaka Chuma have babies in the system\nQ: has Makanaka Chuma got a child in the system\nQ: has Makanaka Chuma got any children in the system\nQ: has Makanaka Chuma got a child record\nQ: has Makanaka Chuma got linked child records\nQ: is there a child linked to Makanaka Chuma\nQ: is there any child linked to Makanaka Chuma\nQ: is there a baby linked to Makanaka Chuma\nQ: is there a child record for Makanaka Chuma\nQ: is there a child profile for Makanaka Chuma\nQ: are there children linked to Makanaka Chuma\nQ: are there child records linked to Makanaka Chuma\nQ: are there babies linked to Makanaka Chuma\nQ: how many children does Makanaka Chuma have\nQ: how many child records does Makanaka Chuma have\nQ: how many babies does Makanaka Chuma have in the system\nQ: how many kids does Makanaka Chuma have\nQ: how many child profiles does Makanaka Chuma have\nQ: how many child cases does Makanaka Chuma have\nQ: which child is linked to Makanaka Chuma\nQ: which children are linked to Makanaka Chuma\nQ: which baby is linked to Makanaka Chuma\nQ: which child records belong to Makanaka Chuma\nQ: which child profiles belong to Makanaka Chuma\nQ: show children for Makanaka Chuma\nQ: show child records for Makanaka Chuma\nQ: show linked children for Makanaka Chuma\nQ: show babies for Makanaka Chuma\nQ: find children linked to Makanaka Chuma\nQ: find child records for Makanaka Chuma\nQ: check if Makanaka Chuma has a child\nQ: check if Makanaka Chuma has children\nQ: check whether Makanaka Chuma has a child in the system\nQ: check whether Makanaka Chuma has child records\nQ: tell me if Makanaka Chuma has a child\nQ: tell me whether Makanaka Chuma has children\nQ: can you see if Makanaka Chuma has a child\nQ: can you check if Makanaka Chuma has kids\nQ: confirm if Makanaka Chuma has a child record\nQ: confirm whether Makanaka Chuma has linked children\nQ: is Makanaka Chuma connected to any child records\nQ: does Rudo Nyoni have a child in the system\nQ: does Rudo Nyoni have any child in the system\nQ: does Rudo Nyoni have children in the system\nQ: does Rudo Nyoni have a child record\nQ: does Rudo Nyoni have any child records\nQ: does Rudo Nyoni have child records linked\nQ: does Rudo Nyoni have a child profile\nQ: does Rudo Nyoni have children registered\nQ: does Rudo Nyoni have a baby in the system\nQ: does Rudo Nyoni have babies in the system\nQ: has Rudo Nyoni got a child in the system\nQ: has Rudo Nyoni got any children in the system\nQ: has Rudo Nyoni got a child record\nQ: has Rudo Nyoni got linked child records\nQ: is there a child linked to Rudo Nyoni\nQ: is there any child linked to Rudo Nyoni\nQ: is there a baby linked to Rudo Nyoni\nQ: is there a child record for Rudo Nyoni\nQ: is there a child profile for Rudo Nyoni\nQ: are there children linked to Rudo Nyoni\nQ: are there child records linked to Rudo Nyoni\nQ: are there babies linked to Rudo Nyoni\nQ: how many children does Rudo Nyoni have\nQ: how many child records does Rudo Nyoni have\nQ: how many babies does Rudo Nyoni have in the system\nQ: how many kids does Rudo Nyoni have\nQ: how many child profiles does Rudo Nyoni have\nQ: how many child cases does Rudo Nyoni have\nQ: which child is linked to Rudo Nyoni\nQ: which children are linked to Rudo Nyoni\nQ: which baby is linked to Rudo Nyoni\nQ: which child records belong to Rudo Nyoni\nQ: which child profiles belong to Rudo Nyoni\nQ: show children for Rudo Nyoni\nQ: show child records for Rudo Nyoni\nQ: show linked children for Rudo Nyoni\nQ: show babies for Rudo Nyoni\nQ: find children linked to Rudo Nyoni\nQ: find child records for Rudo Nyoni\nQ: check if Rudo Nyoni has a child\nQ: check if Rudo Nyoni has children\nQ: check whether Rudo Nyoni has a child in the system\nQ: check whether Rudo Nyoni has child records\nQ: tell me if Rudo Nyoni has a child\nQ: tell me whether Rudo Nyoni has children\nQ: can you see if Rudo Nyoni has a child\nQ: can you check if Rudo Nyoni has kids\nQ: confirm if Rudo Nyoni has a child record\nQ: confirm whether Rudo Nyoni has linked children\nQ: is Rudo Nyoni connected to any child records\nQ: does Memory Dube have a child in the system\nQ: does Memory Dube have any child in the system\nQ: does Memory Dube have children in the system\nQ: does Memory Dube have a child record\nQ: does Memory Dube have any child records\nQ: does Memory Dube have child records linked\nQ: does Memory Dube have a child profile\nQ: does Memory Dube have children registered\nQ: does Memory Dube have a baby in the system\nQ: does Memory Dube have babies in the system\nQ: has Memory Dube got a child in the system\nQ: has Memory Dube got any children in the system\nQ: has Memory Dube got a child record\nQ: has Memory Dube got linked child records\nQ: is there a child linked to Memory Dube\nQ: is there any child linked to Memory Dube\nQ: is there a baby linked to Memory Dube\nQ: is there a child record for Memory Dube\nQ: is there a child profile for Memory Dube\nQ: are there children linked to Memory Dube\nQ: are there child records linked to Memory Dube\nQ: are there babies linked to Memory Dube\nQ: how many children does Memory Dube have\nQ: how many child records does Memory Dube have\nQ: how many babies does Memory Dube have in the system\nQ: how many kids does Memory Dube have\nQ: how many child profiles does Memory Dube have\nQ: how many child cases does Memory Dube have\nQ: which child is linked to Memory Dube\nQ: which children are linked to Memory Dube\nQ: which baby is linked to Memory Dube\nQ: which child records belong to Memory Dube\nQ: which child profiles belong to Memory Dube\nQ: show children for Memory Dube\nQ: show child records for Memory Dube\nQ: show linked children for Memory Dube\nQ: show babies for Memory Dube\nQ: find children linked to Memory Dube\nQ: find child records for Memory Dube\nQ: check if Memory Dube has a child\nQ: check if Memory Dube has children\nQ: check whether Memory Dube has a child in the system\nQ: check whether Memory Dube has child records\nQ: tell me if Memory Dube has a child\nQ: tell me whether Memory Dube has children\nQ: can you see if Memory Dube has a child\nQ: can you check if Memory Dube has kids\nQ: confirm if Memory Dube has a child record\nQ: confirm whether Memory Dube has linked children\nQ: is Memory Dube connected to any child records\nQ: does Nokutenda Moyo have a child in the system\nQ: does Nokutenda Moyo have any child in the system\nQ: does Nokutenda Moyo have children in the system\nQ: does Nokutenda Moyo have a child record\nQ: does Nokutenda Moyo have any child records\nQ: does Nokutenda Moyo have child records linked\nQ: does Nokutenda Moyo have a child profile\nQ: does Nokutenda Moyo have children registered\nQ: does Nokutenda Moyo have a baby in the system\nQ: does Nokutenda Moyo have babies in the system\nQ: has Nokutenda Moyo got a child in the system\nQ: has Nokutenda Moyo got any children in the system\nQ: has Nokutenda Moyo got a child record\nQ: has Nokutenda Moyo got linked child records\nQ: is there a child linked to Nokutenda Moyo\nQ: is there any child linked to Nokutenda Moyo\nQ: is there a baby linked to Nokutenda Moyo\nQ: is there a child record for Nokutenda Moyo\nQ: is there a child profile for Nokutenda Moyo\nQ: are there children linked to Nokutenda Moyo\nQ: are there child records linked to Nokutenda Moyo\nQ: are there babies linked to Nokutenda Moyo\nQ: how many children does Nokutenda Moyo have\nQ: how many child records does Nokutenda Moyo have\nQ: how many babies does Nokutenda Moyo have in the system\nQ: how many kids does Nokutenda Moyo have\nQ: how many child profiles does Nokutenda Moyo have\nQ: how many child cases does Nokutenda Moyo have\nQ: which child is linked to Nokutenda Moyo\nQ: which children are linked to Nokutenda Moyo\nQ: which baby is linked to Nokutenda Moyo\nQ: which child records belong to Nokutenda Moyo\nQ: which child profiles belong to Nokutenda Moyo\nQ: show children for Nokutenda Moyo\nQ: show child records for Nokutenda Moyo\nQ: show linked children for Nokutenda Moyo\nQ: show babies for Nokutenda Moyo\nQ: find children linked to Nokutenda Moyo\nQ: find child records for Nokutenda Moyo\nQ: check if Nokutenda Moyo has a child\nQ: check if Nokutenda Moyo has children\nQ: check whether Nokutenda Moyo has a child in the system\nQ: check whether Nokutenda Moyo has child records\nQ: tell me if Nokutenda Moyo has a child\nQ: tell me whether Nokutenda Moyo has children\nQ: can you see if Nokutenda Moyo has a child\nQ: can you check if Nokutenda Moyo has kids\nQ: confirm if Nokutenda Moyo has a child record\nQ: confirm whether Nokutenda Moyo has linked children\nQ: is Nokutenda Moyo connected to any child records\nQ: does Chipo Moyo have a child in the system\nQ: does Chipo Moyo have any child in the system\nQ: does Chipo Moyo have children in the system\nQ: does Chipo Moyo have a child record\nQ: does Chipo Moyo have any child records\nQ: does Chipo Moyo have child records linked\nQ: does Chipo Moyo have a child profile\nQ: does Chipo Moyo have children registered\nQ: does Chipo Moyo have a baby in the system\nQ: does Chipo Moyo have babies in the system\nQ: has Chipo Moyo got a child in the system\nQ: has Chipo Moyo got any children in the system\nQ: has Chipo Moyo got a child record\nQ: has Chipo Moyo got linked child records\nQ: is there a child linked to Chipo Moyo\nQ: is there any child linked to Chipo Moyo\nQ: is there a baby linked to Chipo Moyo\nQ: is there a child record for Chipo Moyo\nQ: is there a child profile for Chipo Moyo\nQ: are there children linked to Chipo Moyo\nQ: are there child records linked to Chipo Moyo\nQ: are there babies linked to Chipo Moyo\nQ: how many children does Chipo Moyo have\nQ: how many child records does Chipo Moyo have\nQ: how many babies does Chipo Moyo have in the system\nQ: how many kids does Chipo Moyo have\nQ: how many child profiles does Chipo Moyo have\nQ: how many child cases does Chipo Moyo have\nQ: which child is linked to Chipo Moyo\nQ: which children are linked to Chipo Moyo\nQ: which baby is linked to Chipo Moyo\nQ: which child records belong to Chipo Moyo\nQ: which child profiles belong to Chipo Moyo\nQ: show children for Chipo Moyo\nQ: show child records for Chipo Moyo\nQ: show linked children for Chipo Moyo\nQ: show babies for Chipo Moyo\nQ: find children linked to Chipo Moyo\nQ: find child records for Chipo Moyo\nQ: check if Chipo Moyo has a child\nQ: check if Chipo Moyo has children\nQ: check whether Chipo Moyo has a child in the system\nQ: check whether Chipo Moyo has child records\nQ: tell me if Chipo Moyo has a child\nQ: tell me whether Chipo Moyo has children\nQ: can you see if Chipo Moyo has a child\nQ: can you check if Chipo Moyo has kids\nQ: confirm if Chipo Moyo has a child record\nQ: confirm whether Chipo Moyo has linked children\nQ: is Chipo Moyo connected to any child records\nQ: does Anesu Sibanda have a child in the system\nQ: does Anesu Sibanda have any child in the system\nQ: does Anesu Sibanda have children in the system\nQ: does Anesu Sibanda have a child record\nQ: does Anesu Sibanda have any child records\nQ: does Anesu Sibanda have child records linked\nQ: does Anesu Sibanda have a child profile\nQ: does Anesu Sibanda have children registered\nQ: does Anesu Sibanda have a baby in the system\nQ: does Anesu Sibanda have babies in the system\nQ: has Anesu Sibanda got a child in the system\nQ: has Anesu Sibanda got any children in the system\nQ: has Anesu Sibanda got a child record\nQ: has Anesu Sibanda got linked child records\nQ: is there a child linked to Anesu Sibanda\nQ: is there any child linked to Anesu Sibanda\nQ: is there a baby linked to Anesu Sibanda\nQ: is there a child record for Anesu Sibanda\nQ: is there a child profile for Anesu Sibanda\nQ: are there children linked to Anesu Sibanda\nQ: are there child records linked to Anesu Sibanda\nQ: are there babies linked to Anesu Sibanda\nQ: how many children does Anesu Sibanda have\nQ: how many child records does Anesu Sibanda have\nQ: how many babies does Anesu Sibanda have in the system\nQ: how many kids does Anesu Sibanda have\nQ: how many child profiles does Anesu Sibanda have\nQ: how many child cases does Anesu Sibanda have\nQ: which child is linked to Anesu Sibanda\nQ: which children are linked to Anesu Sibanda\nQ: which baby is linked to Anesu Sibanda\nQ: which child records belong to Anesu Sibanda\nQ: which child profiles belong to Anesu Sibanda\nQ: show children for Anesu Sibanda\nQ: show child records for Anesu Sibanda\nQ: show linked children for Anesu Sibanda\nQ: show babies for Anesu Sibanda\nQ: find children linked to Anesu Sibanda\nQ: find child records for Anesu Sibanda\nQ: check if Anesu Sibanda has a child\nQ: check if Anesu Sibanda has children\nQ: check whether Anesu Sibanda has a child in the system\nQ: check whether Anesu Sibanda has child records\nQ: tell me if Anesu Sibanda has a child\nQ: tell me whether Anesu Sibanda has children\nQ: can you see if Anesu Sibanda has a child\nQ: can you check if Anesu Sibanda has kids\nQ: confirm if Anesu Sibanda has a child record\nQ: confirm whether Anesu Sibanda has linked children\nQ: is Anesu Sibanda connected to any child records\nQ: does Tariro Moyo have a child in the system\nQ: does Tariro Moyo have any child in the system\nQ: does Tariro Moyo have children in the system\nQ: does Tariro Moyo have a child record\nQ: does Tariro Moyo have any child records\nQ: does Tariro Moyo have child records linked\nQ: does Tariro Moyo have a child profile\nQ: does Tariro Moyo have children registered\nQ: does Tariro Moyo have a baby in the system\nQ: does Tariro Moyo have babies in the system\nQ: has Tariro Moyo got a child in the system\nQ: has Tariro Moyo got any children in the system\nQ: has Tariro Moyo got a child record\nQ: has Tariro Moyo got linked child records\nQ: is there a child linked to Tariro Moyo\nQ: is there any child linked to Tariro Moyo\nQ: is there a baby linked to Tariro Moyo\nQ: is there a child record for Tariro Moyo\nQ: is there a child profile for Tariro Moyo\nQ: are there children linked to Tariro Moyo\nQ: are there child records linked to Tariro Moyo\nQ: are there babies linked to Tariro Moyo\nQ: how many children does Tariro Moyo have\nQ: how many child records does Tariro Moyo have\nQ: how many babies does Tariro Moyo have in the system\nQ: how many kids does Tariro Moyo have\nQ: how many child profiles does Tariro Moyo have\nQ: how many child cases does Tariro Moyo have\nQ: which child is linked to Tariro Moyo\nQ: which children are linked to Tariro Moyo\nQ: which baby is linked to Tariro Moyo\nQ: which child records belong to Tariro Moyo\nQ: which child profiles belong to Tariro Moyo\nQ: show children for Tariro Moyo\nQ: show child records for Tariro Moyo\nQ: show linked children for Tariro Moyo\nQ: show babies for Tariro Moyo\nQ: find children linked to Tariro Moyo\nQ: find child records for Tariro Moyo\nQ: check if Tariro Moyo has a child\nQ: check if Tariro Moyo has children\nQ: check whether Tariro Moyo has a child in the system\nQ: check whether Tariro Moyo has child records\nQ: tell me if Tariro Moyo has a child\nQ: tell me whether Tariro Moyo has children\nQ: can you see if Tariro Moyo has a child\nQ: can you check if Tariro Moyo has kids\nQ: confirm if Tariro Moyo has a child record\nQ: confirm whether Tariro Moyo has linked children\nQ: is Tariro Moyo connected to any child records\nQ: does Farai Ndlovu have a child in the system\nQ: does Farai Ndlovu have any child in the system\nQ: does Farai Ndlovu have children in the system\nQ: does Farai Ndlovu have a child record\nQ: does Farai Ndlovu have any child records\nQ: does Farai Ndlovu have child records linked\nQ: does Farai Ndlovu have a child profile\nQ: does Farai Ndlovu have children registered\nQ: does Farai Ndlovu have a baby in the system\nQ: does Farai Ndlovu have babies in the system\nQ: has Farai Ndlovu got a child in the system\nQ: has Farai Ndlovu got any children in the system\nQ: has Farai Ndlovu got a child record\nQ: has Farai Ndlovu got linked child records\nQ: is there a child linked to Farai Ndlovu\nQ: is there any child linked to Farai Ndlovu\nQ: is there a baby linked to Farai Ndlovu\nQ: is there a child record for Farai Ndlovu\nQ: is there a child profile for Farai Ndlovu\nQ: are there children linked to Farai Ndlovu\nQ: are there child records linked to Farai Ndlovu\nQ: are there babies linked to Farai Ndlovu\nQ: how many children does Farai Ndlovu have\nQ: how many child records does Farai Ndlovu have\nQ: how many babies does Farai Ndlovu have in the system\nQ: how many kids does Farai Ndlovu have\nQ: how many child profiles does Farai Ndlovu have\nQ: how many child cases does Farai Ndlovu have\nQ: which child is linked to Farai Ndlovu\nQ: which children are linked to Farai Ndlovu\nQ: which baby is linked to Farai Ndlovu\nQ: which child records belong to Farai Ndlovu\nQ: which child profiles belong to Farai Ndlovu\nQ: show children for Farai Ndlovu\nQ: show child records for Farai Ndlovu\nQ: show linked children for Farai Ndlovu\nQ: show babies for Farai Ndlovu\nQ: find children linked to Farai Ndlovu\nQ: find child records for Farai Ndlovu\nQ: check if Farai Ndlovu has a child\nQ: check if Farai Ndlovu has children\nQ: check whether Farai Ndlovu has a child in the system\nQ: check whether Farai Ndlovu has child records\nQ: tell me if Farai Ndlovu has a child\nQ: tell me whether Farai Ndlovu has children\nQ: can you see if Farai Ndlovu has a child\nQ: can you check if Farai Ndlovu has kids\nQ: confirm if Farai Ndlovu has a child record\nQ: confirm whether Farai Ndlovu has linked children\nQ: is Farai Ndlovu connected to any child records\nQ: does Tendai Nyoni have a child in the system\nQ: does Tendai Nyoni have any child in the system\nQ: does Tendai Nyoni have children in the system\nQ: does Tendai Nyoni have a child record\nQ: does Tendai Nyoni have any child records\nQ: does Tendai Nyoni have child records linked\nQ: does Tendai Nyoni have a child profile\nQ: does Tendai Nyoni have children registered\nQ: does Tendai Nyoni have a baby in the system\nQ: does Tendai Nyoni have babies in the system\nQ: has Tendai Nyoni got a child in the system\nQ: has Tendai Nyoni got any children in the system\nQ: has Tendai Nyoni got a child record\nQ: has Tendai Nyoni got linked child records\nQ: is there a child linked to Tendai Nyoni\nQ: is there any child linked to Tendai Nyoni\nQ: is there a baby linked to Tendai Nyoni\nQ: is there a child record for Tendai Nyoni\nQ: is there a child profile for Tendai Nyoni\nQ: are there children linked to Tendai Nyoni\nQ: are there child records linked to Tendai Nyoni\nQ: are there babies linked to Tendai Nyoni\nQ: how many children does Tendai Nyoni have\nQ: how many child records does Tendai Nyoni have\nQ: how many babies does Tendai Nyoni have in the system\nQ: how many kids does Tendai Nyoni have\nQ: how many child profiles does Tendai Nyoni have\nQ: how many child cases does Tendai Nyoni have\nQ: which child is linked to Tendai Nyoni\nQ: which children are linked to Tendai Nyoni\nQ: which baby is linked to Tendai Nyoni\nQ: which child records belong to Tendai Nyoni\nQ: which child profiles belong to Tendai Nyoni\nQ: show children for Tendai Nyoni\nQ: show child records for Tendai Nyoni\nQ: show linked children for Tendai Nyoni\nQ: show babies for Tendai Nyoni\nQ: find children linked to Tendai Nyoni\nQ: find child records for Tendai Nyoni\nQ: check if Tendai Nyoni has a child\nQ: check if Tendai Nyoni has children\nQ: check whether Tendai Nyoni has a child in the system\nQ: check whether Tendai Nyoni has child records\nQ: tell me if Tendai Nyoni has a child\nQ: tell me whether Tendai Nyoni has children\nQ: can you see if Tendai Nyoni has a child\nQ: can you check if Tendai Nyoni has kids\nQ: confirm if Tendai Nyoni has a child record\nQ: confirm whether Tendai Nyoni has linked children\nQ: is Tendai Nyoni connected to any child records\nQ: does Sibusiso Dube have a child in the system\nQ: does Sibusiso Dube have any child in the system\nQ: does Sibusiso Dube have children in the system\nQ: does Sibusiso Dube have a child record\nQ: does Sibusiso Dube have any child records\nQ: does Sibusiso Dube have child records linked\nQ: does Sibusiso Dube have a child profile\nQ: does Sibusiso Dube have children registered\nQ: does Sibusiso Dube have a baby in the system\nQ: does Sibusiso Dube have babies in the system\nQ: has Sibusiso Dube got a child in the system\nQ: has Sibusiso Dube got any children in the system\nQ: has Sibusiso Dube got a child record\nQ: has Sibusiso Dube got linked child records\nQ: is there a child linked to Sibusiso Dube\nQ: is there any child linked to Sibusiso Dube\nQ: is there a baby linked to Sibusiso Dube\nQ: is there a child record for Sibusiso Dube\nQ: is there a child profile for Sibusiso Dube\nQ: are there children linked to Sibusiso Dube\nQ: are there child records linked to Sibusiso Dube\nQ: are there babies linked to Sibusiso Dube\nQ: how many children does Sibusiso Dube have\nQ: how many child records does Sibusiso Dube have\nQ: how many babies does Sibusiso Dube have in the system\nQ: how many kids does Sibusiso Dube have\nQ: how many child profiles does Sibusiso Dube have\nQ: how many child cases does Sibusiso Dube have\nQ: which child is linked to Sibusiso Dube\nQ: which children are linked to Sibusiso Dube\nQ: which baby is linked to Sibusiso Dube\nQ: which child records belong to Sibusiso Dube\nQ: which child profiles belong to Sibusiso Dube\nQ: show children for Sibusiso Dube\nQ: show child records for Sibusiso Dube\nQ: show linked children for Sibusiso Dube\nQ: show babies for Sibusiso Dube\nQ: find children linked to Sibusiso Dube\nQ: find child records for Sibusiso Dube\nQ: check if Sibusiso Dube has a child\nQ: check if Sibusiso Dube has children\nQ: check whether Sibusiso Dube has a child in the system\nQ: check whether Sibusiso Dube has child records\nQ: tell me if Sibusiso Dube has a child\nQ: tell me whether Sibusiso Dube has children\nQ: can you see if Sibusiso Dube has a child\nQ: can you check if Sibusiso Dube has kids\nQ: confirm if Sibusiso Dube has a child record\nQ: confirm whether Sibusiso Dube has linked children\nQ: is Sibusiso Dube connected to any child records\nQ: does Nyasha Dube have a child in the system\nQ: does Nyasha Dube have any child in the system\nQ: does Nyasha Dube have children in the system\nQ: does Nyasha Dube have a child record\nQ: does Nyasha Dube have any child records\nQ: does Nyasha Dube have child records linked\nQ: does Nyasha Dube have a child profile\nQ: does Nyasha Dube have children registered\nQ: does Nyasha Dube have a baby in the system\nQ: does Nyasha Dube have babies in the system\nQ: has Nyasha Dube got a child in the system\nQ: has Nyasha Dube got any children in the system\nQ: has Nyasha Dube got a child record\nQ: has Nyasha Dube got linked child records\nQ: is there a child linked to Nyasha Dube\nQ: is there any child linked to Nyasha Dube\nQ: is there a baby linked to Nyasha Dube\nQ: is there a child record for Nyasha Dube\nQ: is there a child profile for Nyasha Dube\nQ: are there children linked to Nyasha Dube\nQ: are there child records linked to Nyasha Dube\nQ: are there babies linked to Nyasha Dube\nQ: how many children does Nyasha Dube have\nQ: how many child records does Nyasha Dube have\nQ: how many babies does Nyasha Dube have in the system\nQ: how many kids does Nyasha Dube have\nQ: how many child profiles does Nyasha Dube have\nQ: how many child cases does Nyasha Dube have\nQ: which child is linked to Nyasha Dube\nQ: which children are linked to Nyasha Dube\nQ: which baby is linked to Nyasha Dube\nQ: which child records belong to Nyasha Dube\nQ: which child profiles belong to Nyasha Dube\nQ: show children for Nyasha Dube\nQ: show child records for Nyasha Dube\nQ: show linked children for Nyasha Dube\nQ: show babies for Nyasha Dube\nQ: find children linked to Nyasha Dube\nQ: find child records for Nyasha Dube\nQ: check if Nyasha Dube has a child\nQ: check if Nyasha Dube has children\nQ: check whether Nyasha Dube has a child in the system\nQ: check whether Nyasha Dube has child records\nQ: tell me if Nyasha Dube has a child\nQ: tell me whether Nyasha Dube has children\nQ: can you see if Nyasha Dube has a child\nQ: can you check if Nyasha Dube has kids\nQ: confirm if Nyasha Dube has a child record\nQ: confirm whether Nyasha Dube has linked children\nQ: is Nyasha Dube connected to any child records\nQ: does Blessing Ncube have a child in the system\nQ: does Blessing Ncube have any child in the system\nQ: does Blessing Ncube have children in the system\nQ: does Blessing Ncube have a child record\nQ: does Blessing Ncube have any child records\nQ: does Blessing Ncube have child records linked\nQ: does Blessing Ncube have a child profile\nQ: does Blessing Ncube have children registered\nQ: does Blessing Ncube have a baby in the system\nQ: does Blessing Ncube have babies in the system\nQ: has Blessing Ncube got a child in the system\nQ: has Blessing Ncube got any children in the system\nQ: has Blessing Ncube got a child record\nQ: has Blessing Ncube got linked child records\nQ: is there a child linked to Blessing Ncube\nQ: is there any child linked to Blessing Ncube\nQ: is there a baby linked to Blessing Ncube\nQ: is there a child record for Blessing Ncube\nQ: is there a child profile for Blessing Ncube\nQ: are there children linked to Blessing Ncube\nQ: are there child records linked to Blessing Ncube\nQ: are there babies linked to Blessing Ncube\nQ: how many children does Blessing Ncube have\nQ: how many child records does Blessing Ncube have\nQ: how many babies does Blessing Ncube have in the system\nQ: how many kids does Blessing Ncube have\nQ: how many child profiles does Blessing Ncube have\nQ: how many child cases does Blessing Ncube have\nQ: which child is linked to Blessing Ncube\nQ: which children are linked to Blessing Ncube\nQ: which baby is linked to Blessing Ncube\nQ: which child records belong to Blessing Ncube\nQ: which child profiles belong to Blessing Ncube\nQ: show children for Blessing Ncube\nQ: show child records for Blessing Ncube\nQ: show linked children for Blessing Ncube\nQ: show babies for Blessing Ncube\nQ: find children linked to Blessing Ncube\nQ: find child records for Blessing Ncube\nQ: check if Blessing Ncube has a child\nQ: check if Blessing Ncube has children\nQ: check whether Blessing Ncube has a child in the system\nQ: check whether Blessing Ncube has child records\nQ: tell me if Blessing Ncube has a child\nQ: tell me whether Blessing Ncube has children\nQ: can you see if Blessing Ncube has a child\nQ: can you check if Blessing Ncube has kids\nQ: confirm if Blessing Ncube has a child record\nQ: confirm whether Blessing Ncube has linked children\nQ: is Blessing Ncube connected to any child records\nQ: does Munashe Zhou have a child in the system\nQ: does Munashe Zhou have any child in the system\nQ: does Munashe Zhou have children in the system\nQ: does Munashe Zhou have a child record\nQ: does Munashe Zhou have any child records\nQ: does Munashe Zhou have child records linked\nQ: does Munashe Zhou have a child profile\nQ: does Munashe Zhou have children registered\nQ: does Munashe Zhou have a baby in the system\nQ: does Munashe Zhou have babies in the system\nQ: has Munashe Zhou got a child in the system\nQ: has Munashe Zhou got any children in the system\nQ: has Munashe Zhou got a child record\nQ: has Munashe Zhou got linked child records\nQ: is there a child linked to Munashe Zhou\nQ: is there any child linked to Munashe Zhou\nQ: is there a baby linked to Munashe Zhou\nQ: is there a child record for Munashe Zhou\nQ: is there a child profile for Munashe Zhou\nQ: are there children linked to Munashe Zhou\nQ: are there child records linked to Munashe Zhou\nQ: are there babies linked to Munashe Zhou\nQ: how many children does Munashe Zhou have\nQ: how many child records does Munashe Zhou have\nQ: how many babies does Munashe Zhou have in the system\nQ: how many kids does Munashe Zhou have\nQ: how many child profiles does Munashe Zhou have\nQ: how many child cases does Munashe Zhou have\nQ: which child is linked to Munashe Zhou\nQ: which children are linked to Munashe Zhou\nQ: which baby is linked to Munashe Zhou\nQ: which child records belong to Munashe Zhou\nQ: which child profiles belong to Munashe Zhou\nQ: show children for Munashe Zhou\nQ: show child records for Munashe Zhou\nQ: show linked children for Munashe Zhou\nQ: show babies for Munashe Zhou\nQ: find children linked to Munashe Zhou\nQ: find child records for Munashe Zhou\nQ: check if Munashe Zhou has a child\nQ: check if Munashe Zhou has children\nQ: check whether Munashe Zhou has a child in the system\nQ: check whether Munashe Zhou has child records\nQ: tell me if Munashe Zhou has a child\nQ: tell me whether Munashe Zhou has children\nQ: can you see if Munashe Zhou has a child\nQ: can you check if Munashe Zhou has kids\nQ: confirm if Munashe Zhou has a child record\nQ: confirm whether Munashe Zhou has linked children\nQ: is Munashe Zhou connected to any child records\nQ: does Tatenda Moyo have a child in the system\nQ: does Tatenda Moyo have any child in the system\nQ: does Tatenda Moyo have children in the system\nQ: does Tatenda Moyo have a child record\nQ: does Tatenda Moyo have any child records\nQ: does Tatenda Moyo have child records linked\nQ: does Tatenda Moyo have a child profile\nQ: does Tatenda Moyo have children registered\nQ: does Tatenda Moyo have a baby in the system\nQ: does Tatenda Moyo have babies in the system\nQ: has Tatenda Moyo got a child in the system\nQ: has Tatenda Moyo got any children in the system\nQ: has Tatenda Moyo got a child record\nQ: has Tatenda Moyo got linked child records\nQ: is there a child linked to Tatenda Moyo\nQ: is there any child linked to Tatenda Moyo\nQ: is there a baby linked to Tatenda Moyo\nQ: is there a child record for Tatenda Moyo\nQ: is there a child profile for Tatenda Moyo\nQ: are there children linked to Tatenda Moyo\nQ: are there child records linked to Tatenda Moyo\nQ: are there babies linked to Tatenda Moyo\nQ: how many children does Tatenda Moyo have\nQ: how many child records does Tatenda Moyo have\nQ: how many babies does Tatenda Moyo have in the system\nQ: how many kids does Tatenda Moyo have\nQ: how many child profiles does Tatenda Moyo have\nQ: how many child cases does Tatenda Moyo have\nQ: which child is linked to Tatenda Moyo\nQ: which children are linked to Tatenda Moyo\nQ: which baby is linked to Tatenda Moyo\nQ: which child records belong to Tatenda Moyo\nQ: which child profiles belong to Tatenda Moyo\nQ: show children for Tatenda Moyo\nQ: show child records for Tatenda Moyo\nQ: show linked children for Tatenda Moyo\nQ: show babies for Tatenda Moyo\nQ: find children linked to Tatenda Moyo\nQ: find child records for Tatenda Moyo\nQ: check if Tatenda Moyo has a child\nQ: check if Tatenda Moyo has children\nQ: check whether Tatenda Moyo has a child in the system\nQ: check whether Tatenda Moyo has child records\nQ: tell me if Tatenda Moyo has a child\nQ: tell me whether Tatenda Moyo has children\nQ: can you see if Tatenda Moyo has a child\nQ: can you check if Tatenda Moyo has kids\nQ: confirm if Tatenda Moyo has a child record\nQ: confirm whether Tatenda Moyo has linked children\nQ: is Tatenda Moyo connected to any child records\nQ: does Chenai Ncube have a child in the system\nQ: does Chenai Ncube have any child in the system\nQ: does Chenai Ncube have children in the system\nQ: does Chenai Ncube have a child record\nQ: does Chenai Ncube have any child records\nQ: does Chenai Ncube have child records linked\nQ: does Chenai Ncube have a child profile\nQ: does Chenai Ncube have children registered\nQ: does Chenai Ncube have a baby in the system\nQ: does Chenai Ncube have babies in the system\nQ: has Chenai Ncube got a child in the system\nQ: has Chenai Ncube got any children in the system\nQ: has Chenai Ncube got a child record\nQ: has Chenai Ncube got linked child records\nQ: is there a child linked to Chenai Ncube\nQ: is there any child linked to Chenai Ncube\nQ: is there a baby linked to Chenai Ncube\nQ: is there a child record for Chenai Ncube\nQ: is there a child profile for Chenai Ncube\nQ: are there children linked to Chenai Ncube\nQ: are there child records linked to Chenai Ncube\nQ: are there babies linked to Chenai Ncube\nQ: how many children does Chenai Ncube have\nQ: how many child records does Chenai Ncube have\nQ: how many babies does Chenai Ncube have in the system\nQ: how many kids does Chenai Ncube have\nQ: how many child profiles does Chenai Ncube have\nQ: how many child cases does Chenai Ncube have\nQ: which child is linked to Chenai Ncube\nQ: which children are linked to Chenai Ncube\nQ: which baby is linked to Chenai Ncube\nQ: which child records belong to Chenai Ncube\nQ: which child profiles belong to Chenai Ncube\nQ: show children for Chenai Ncube\nQ: show child records for Chenai Ncube\nQ: show linked children for Chenai Ncube\nQ: show babies for Chenai Ncube\nQ: find children linked to Chenai Ncube\nQ: find child records for Chenai Ncube\nQ: check if Chenai Ncube has a child\nQ: check if Chenai Ncube has children\nQ: check whether Chenai Ncube has a child in the system\nQ: check whether Chenai Ncube has child records\nQ: tell me if Chenai Ncube has a child\nQ: tell me whether Chenai Ncube has children\nQ: can you see if Chenai Ncube has a child\nQ: can you check if Chenai Ncube has kids\nQ: confirm if Chenai Ncube has a child record\nQ: confirm whether Chenai Ncube has linked children\nQ: is Chenai Ncube connected to any child records\nQ: does Kudzai Chirwa have a child in the system\nQ: does Kudzai Chirwa have any child in the system\nQ: does Kudzai Chirwa have children in the system\nQ: does Kudzai Chirwa have a child record\nQ: does Kudzai Chirwa have any child records\nQ: does Kudzai Chirwa have child records linked\nQ: does Kudzai Chirwa have a child profile\nQ: does Kudzai Chirwa have children registered\nQ: does Kudzai Chirwa have a baby in the system\nQ: does Kudzai Chirwa have babies in the system\nQ: has Kudzai Chirwa got a child in the system\nQ: has Kudzai Chirwa got any children in the system\nQ: has Kudzai Chirwa got a child record\nQ: has Kudzai Chirwa got linked child records\nQ: is there a child linked to Kudzai Chirwa\nQ: is there any child linked to Kudzai Chirwa\nQ: is there a baby linked to Kudzai Chirwa\nQ: is there a child record for Kudzai Chirwa\nQ: is there a child profile for Kudzai Chirwa\nQ: are there children linked to Kudzai Chirwa\nQ: are there child records linked to Kudzai Chirwa\nQ: are there babies linked to Kudzai Chirwa\nQ: how many children does Kudzai Chirwa have\nQ: how many child records does Kudzai Chirwa have\nQ: how many babies does Kudzai Chirwa have in the system\nQ: how many kids does Kudzai Chirwa have\nQ: how many child profiles does Kudzai Chirwa have\nQ: how many child cases does Kudzai Chirwa have\nQ: which child is linked to Kudzai Chirwa\nQ: which children are linked to Kudzai Chirwa\nQ: which baby is linked to Kudzai Chirwa\nQ: which child records belong to Kudzai Chirwa\nQ: which child profiles belong to Kudzai Chirwa\nQ: show children for Kudzai Chirwa\nQ: show child records for Kudzai Chirwa\nQ: show linked children for Kudzai Chirwa\nQ: show babies for Kudzai Chirwa\nQ: find children linked to Kudzai Chirwa\nQ: find child records for Kudzai Chirwa\nQ: check if Kudzai Chirwa has a child\nQ: check if Kudzai Chirwa has children\nQ: check whether Kudzai Chirwa has a child in the system\nQ: check whether Kudzai Chirwa has child records\nQ: tell me if Kudzai Chirwa has a child\nQ: tell me whether Kudzai Chirwa has children\nQ: can you see if Kudzai Chirwa has a child\nQ: can you check if Kudzai Chirwa has kids\nQ: confirm if Kudzai Chirwa has a child record\nQ: confirm whether Kudzai Chirwa has linked children\nQ: is Kudzai Chirwa connected to any child records\nQ: does Tinashe Gumbo have a child in the system\nQ: does Tinashe Gumbo have any child in the system\nQ: does Tinashe Gumbo have children in the system\nQ: does Tinashe Gumbo have a child record\nQ: does Tinashe Gumbo have any child records\nQ: does Tinashe Gumbo have child records linked\nQ: does Tinashe Gumbo have a child profile\nQ: does Tinashe Gumbo have children registered\nQ: does Tinashe Gumbo have a baby in the system\nQ: does Tinashe Gumbo have babies in the system\nQ: has Tinashe Gumbo got a child in the system\nQ: has Tinashe Gumbo got any children in the system\nQ: has Tinashe Gumbo got a child record\nQ: has Tinashe Gumbo got linked child records\nQ: is there a child linked to Tinashe Gumbo\nQ: is there any child linked to Tinashe Gumbo\nQ: is there a baby linked to Tinashe Gumbo\nQ: is there a child record for Tinashe Gumbo\nQ: is there a child profile for Tinashe Gumbo\nQ: are there children linked to Tinashe Gumbo\nQ: are there child records linked to Tinashe Gumbo\nQ: are there babies linked to Tinashe Gumbo\nQ: how many children does Tinashe Gumbo have\nQ: how many child records does Tinashe Gumbo have\nQ: how many babies does Tinashe Gumbo have in the system\nQ: how many kids does Tinashe Gumbo have\nQ: how many child profiles does Tinashe Gumbo have\nQ: how many child cases does Tinashe Gumbo have\nQ: which child is linked to Tinashe Gumbo\nQ: which children are linked to Tinashe Gumbo\nQ: which baby is linked to Tinashe Gumbo\nQ: which child records belong to Tinashe Gumbo\nQ: which child profiles belong to Tinashe Gumbo\nQ: show children for Tinashe Gumbo\nQ: show child records for Tinashe Gumbo\nQ: show linked children for Tinashe Gumbo\nQ: show babies for Tinashe Gumbo\nQ: find children linked to Tinashe Gumbo\nQ: find child records for Tinashe Gumbo\nQ: check if Tinashe Gumbo has a child\nQ: check if Tinashe Gumbo has children\nQ: check whether Tinashe Gumbo has a child in the system\nQ: check whether Tinashe Gumbo has child records\nQ: tell me if Tinashe Gumbo has a child\nQ: tell me whether Tinashe Gumbo has children\nQ: can you see if Tinashe Gumbo has a child\nQ: can you check if Tinashe Gumbo has kids\nQ: confirm if Tinashe Gumbo has a child record\nQ: confirm whether Tinashe Gumbo has linked children\nQ: is Tinashe Gumbo connected to any child records\nQ: does Vimbai Shumba have a child in the system\nQ: does Vimbai Shumba have any child in the system\nQ: does Vimbai Shumba have children in the system\nQ: does Vimbai Shumba have a child record\nQ: does Vimbai Shumba have any child records\nQ: does Vimbai Shumba have child records linked\nQ: does Vimbai Shumba have a child profile\nQ: does Vimbai Shumba have children registered\nQ: does Vimbai Shumba have a baby in the system\nQ: does Vimbai Shumba have babies in the system\nQ: has Vimbai Shumba got a child in the system\nQ: has Vimbai Shumba got any children in the system\nQ: has Vimbai Shumba got a child record\nQ: has Vimbai Shumba got linked child records\nQ: is there a child linked to Vimbai Shumba\nQ: is there any child linked to Vimbai Shumba\nQ: is there a baby linked to Vimbai Shumba\nQ: is there a child record for Vimbai Shumba\nQ: is there a child profile for Vimbai Shumba\nQ: are there children linked to Vimbai Shumba\nQ: are there child records linked to Vimbai Shumba\nQ: are there babies linked to Vimbai Shumba\nQ: how many children does Vimbai Shumba have\nQ: how many child records does Vimbai Shumba have\nQ: how many babies does Vimbai Shumba have in the system\nQ: how many kids does Vimbai Shumba have\nQ: how many child profiles does Vimbai Shumba have\nQ: how many child cases does Vimbai Shumba have\nQ: which child is linked to Vimbai Shumba\nQ: which children are linked to Vimbai Shumba\nQ: which baby is linked to Vimbai Shumba\nQ: which child records belong to Vimbai Shumba\nQ: which child profiles belong to Vimbai Shumba\nQ: show children for Vimbai Shumba\nQ: show child records for Vimbai Shumba\nQ: show linked children for Vimbai Shumba\nQ: show babies for Vimbai Shumba\nQ: find children linked to Vimbai Shumba\nQ: find child records for Vimbai Shumba\nQ: check if Vimbai Shumba has a child\nQ: check if Vimbai Shumba has children\nQ: check whether Vimbai Shumba has a child in the system\nQ: check whether Vimbai Shumba has child records\nQ: tell me if Vimbai Shumba has a child\nQ: tell me whether Vimbai Shumba has children\nQ: can you see if Vimbai Shumba has a child\nQ: can you check if Vimbai Shumba has kids\nQ: confirm if Vimbai Shumba has a child record\nQ: confirm whether Vimbai Shumba has linked children\nQ: is Vimbai Shumba connected to any child records\nQ: does Ropafadzo Moyo have a child in the system\nQ: does Ropafadzo Moyo have any child in the system\nQ: does Ropafadzo Moyo have children in the system\nQ: does Ropafadzo Moyo have a child record\nQ: does Ropafadzo Moyo have any child records\nQ: does Ropafadzo Moyo have child records linked\nQ: does Ropafadzo Moyo have a child profile\nQ: does Ropafadzo Moyo have children registered\nQ: does Ropafadzo Moyo have a baby in the system\nQ: does Ropafadzo Moyo have babies in the system\nQ: has Ropafadzo Moyo got a child in the system\nQ: has Ropafadzo Moyo got any children in the system\nQ: has Ropafadzo Moyo got a child record\nQ: has Ropafadzo Moyo got linked child records\nQ: is there a child linked to Ropafadzo Moyo\nQ: is there any child linked to Ropafadzo Moyo\nQ: is there a baby linked to Ropafadzo Moyo\nQ: is there a child record for Ropafadzo Moyo\nQ: is there a child profile for Ropafadzo Moyo\nQ: are there children linked to Ropafadzo Moyo\nQ: are there child records linked to Ropafadzo Moyo\nQ: are there babies linked to Ropafadzo Moyo\nQ: how many children does Ropafadzo Moyo have\nQ: how many child records does Ropafadzo Moyo have\nQ: how many babies does Ropafadzo Moyo have in the system\nQ: how many kids does Ropafadzo Moyo have\nQ: how many child profiles does Ropafadzo Moyo have\nQ: how many child cases does Ropafadzo Moyo have\nQ: which child is linked to Ropafadzo Moyo\nQ: which children are linked to Ropafadzo Moyo\nQ: which baby is linked to Ropafadzo Moyo\nQ: which child records belong to Ropafadzo Moyo\nQ: which child profiles belong to Ropafadzo Moyo\nQ: show children for Ropafadzo Moyo\nQ: show child records for Ropafadzo Moyo\nQ: show linked children for Ropafadzo Moyo\nQ: show babies for Ropafadzo Moyo\nQ: find children linked to Ropafadzo Moyo\nQ: find child records for Ropafadzo Moyo\nQ: check if Ropafadzo Moyo has a child\nQ: check if Ropafadzo Moyo has children\nQ: check whether Ropafadzo Moyo has a child in the system\nQ: check whether Ropafadzo Moyo has child records\nQ: tell me if Ropafadzo Moyo has a child\nQ: tell me whether Ropafadzo Moyo has children\nQ: can you see if Ropafadzo Moyo has a child\nQ: can you check if Ropafadzo Moyo has kids\nQ: confirm if Ropafadzo Moyo has a child record\nQ: confirm whether Ropafadzo Moyo has linked children\nQ: is Ropafadzo Moyo connected to any child records\nQ: does Thandiwe Ndlovu have a child in the system\nQ: does Thandiwe Ndlovu have any child in the system\nQ: does Thandiwe Ndlovu have children in the system\nQ: does Thandiwe Ndlovu have a child record\nQ: does Thandiwe Ndlovu have any child records\nQ: does Thandiwe Ndlovu have child records linked\nQ: does Thandiwe Ndlovu have a child profile\nQ: does Thandiwe Ndlovu have children registered\nQ: does Thandiwe Ndlovu have a baby in the system\nQ: does Thandiwe Ndlovu have babies in the system\nQ: has Thandiwe Ndlovu got a child in the system\nQ: has Thandiwe Ndlovu got any children in the system\nQ: has Thandiwe Ndlovu got a child record\nQ: has Thandiwe Ndlovu got linked child records\nQ: is there a child linked to Thandiwe Ndlovu\nQ: is there any child linked to Thandiwe Ndlovu\nQ: is there a baby linked to Thandiwe Ndlovu\nQ: is there a child record for Thandiwe Ndlovu\nQ: is there a child profile for Thandiwe Ndlovu\nQ: are there children linked to Thandiwe Ndlovu\nQ: are there child records linked to Thandiwe Ndlovu\nQ: are there babies linked to Thandiwe Ndlovu\nQ: how many children does Thandiwe Ndlovu have\nQ: how many child records does Thandiwe Ndlovu have\nQ: how many babies does Thandiwe Ndlovu have in the system\nQ: how many kids does Thandiwe Ndlovu have\nQ: how many child profiles does Thandiwe Ndlovu have\nQ: how many child cases does Thandiwe Ndlovu have\nQ: which child is linked to Thandiwe Ndlovu\nQ: which children are linked to Thandiwe Ndlovu\nQ: which baby is linked to Thandiwe Ndlovu\nQ: which child records belong to Thandiwe Ndlovu\nQ: which child profiles belong to Thandiwe Ndlovu\nQ: show children for Thandiwe Ndlovu\nQ: show child records for Thandiwe Ndlovu\nQ: show linked children for Thandiwe Ndlovu\nQ: show babies for Thandiwe Ndlovu\nQ: find children linked to Thandiwe Ndlovu\nQ: find child records for Thandiwe Ndlovu\nQ: check if Thandiwe Ndlovu has a child\nQ: check if Thandiwe Ndlovu has children\nQ: check whether Thandiwe Ndlovu has a child in the system\nQ: check whether Thandiwe Ndlovu has child records\nQ: tell me if Thandiwe Ndlovu has a child\nQ: tell me whether Thandiwe Ndlovu has children\nQ: can you see if Thandiwe Ndlovu has a child\nQ: can you check if Thandiwe Ndlovu has kids\nQ: confirm if Thandiwe Ndlovu has a child record\nQ: confirm whether Thandiwe Ndlovu has linked children\nQ: is Thandiwe Ndlovu connected to any child records\nA: Use the system record lookup to check whether the named person has linked child profiles or child encounter cases. Do not answer from static training data when a person name is present.\nNext action: Ask with the full person name, for example: does Makanaka Chuma have a child in the system?\nRed flags:",
+    "metadata": {
+      "id": "system_child_relationship_question_examples_1000",
+      "domain": "system_records",
+      "intent": "child_relationship_lookup",
+      "tags": [
+        "system_records",
+        "child_lookup",
+        "mother_child_relationship",
+        "existence_check"
       ]
     }
   },
@@ -13951,6 +13988,548 @@
         "baby",
         "sneeze",
         "lot"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 0,
+    "text": "Q: How much should a newborn sleep?\nQ: What is a normal sleep pattern for a newborn baby?\nQ: My newborn sleeps and wakes many times\nQ: How many hours does a newborn baby sleep?\nA: Newborn babies usually sleep many hours in a day, often about 14 to 17 hours in 24 hours, but they wake often for feeding, comfort, and nappy changes. Day and night rhythm is not well developed in the first weeks, so short sleep periods are common. A newborn should still wake for feeds and should not be unusually difficult to wake.\nNext action: Keep feeding on demand, use safe sleep every time, and ask a health worker if the baby is hard to wake, feeding poorly, or has fever or breathing difficulty.\nRed flags: difficult to wake, poor feeding, fever, breathing difficulty, blue lips, convulsions",
+    "metadata": {
+      "id": "child_sleep_newborn_normal_pattern",
+      "domain": "under5_child",
+      "intent": "newborn_sleep_pattern",
+      "tags": [
+        "sleep",
+        "newborn",
+        "0_3_months",
+        "normal_pattern",
+        "safe_sleep"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 1,
+    "text": "Q: How much should a 3 month baby sleep?\nQ: How much should a 4 month old sleep?\nQ: My 5 month baby wakes at night is that normal?\nQ: What sleep pattern is normal for a baby under 6 months?\nA: From about 3 to 6 months, many babies sleep about 12 to 16 hours in 24 hours including naps. Some begin sleeping longer stretches at night, but night waking can still be normal, especially for feeding, growth spurts, teething, or comfort. Safe sleep remains important for every sleep.\nNext action: Use a calm bedtime routine and place the baby on their back on a firm, clear sleep surface. Seek care if the baby is unusually sleepy, feeding poorly, or breathing with difficulty.\nRed flags: difficult to wake, poor feeding, chest indrawing, fast breathing, fever, convulsions",
+    "metadata": {
+      "id": "child_sleep_3_to_6_month_pattern",
+      "domain": "under5_child",
+      "intent": "infant_sleep_3_to_6_months",
+      "tags": [
+        "sleep",
+        "infant",
+        "3_6_months",
+        "night_waking",
+        "safe_sleep"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 2,
+    "text": "Q: How much should a 6 month baby sleep?\nQ: How much sleep does a 9 month old need?\nQ: My baby is 10 months and wakes at night\nQ: What sleep is normal for a baby from 6 to 12 months?\nA: Babies from 6 to 12 months often need about 12 to 16 hours of sleep in 24 hours including naps. Many still wake at night. New skills, teething, illness, hunger, or changes in routine can disturb sleep. Sleep should gradually become more predictable with a consistent routine.\nNext action: Keep a regular bedtime routine, avoid unsafe sleep objects, and check for illness if sleep suddenly changes with fever, poor feeding, cough, vomiting, or diarrhoea.\nRed flags: fever, poor feeding, breathing difficulty, persistent vomiting, diarrhoea with dehydration, difficult to wake",
+    "metadata": {
+      "id": "child_sleep_6_to_12_month_pattern",
+      "domain": "under5_child",
+      "intent": "infant_sleep_6_to_12_months",
+      "tags": [
+        "sleep",
+        "infant",
+        "6_12_months",
+        "night_waking",
+        "routine"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 3,
+    "text": "Q: How much sleep does a 1 year old need?\nQ: How much should a toddler sleep?\nQ: My 18 month child wakes at night\nQ: Normal sleep for a 2 year old child\nA: Children aged 1 to 2 years often need about 11 to 14 hours of sleep in 24 hours including naps. Some night waking can happen, but a predictable bedtime, calm environment, and regular nap routine can help. Sudden sleep changes can also happen with illness, pain, stress, or changes at home.\nNext action: Keep a consistent sleep routine and assess for illness if the child is waking with fever, pain, cough, vomiting, diarrhoea, or poor feeding.\nRed flags: difficult to wake, breathing difficulty, fever with lethargy, convulsions, signs of dehydration",
+    "metadata": {
+      "id": "child_sleep_toddler_1_to_2_years",
+      "domain": "under5_child",
+      "intent": "toddler_sleep_1_to_2_years",
+      "tags": [
+        "sleep",
+        "toddler",
+        "1_2_years",
+        "routine",
+        "night_waking"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 4,
+    "text": "Q: How much sleep does a 3 year old need?\nQ: How much should a 4 year old sleep?\nQ: Normal sleep for a 5 year old child\nQ: My preschool child sleeps late\nA: Children aged 3 to 5 years often need about 10 to 13 hours of sleep in 24 hours, sometimes with a daytime nap. A regular bedtime, low noise, less screen time before bed, and a calm routine can help. Persistent snoring, breathing pauses, daytime sleepiness, or behavior changes may need assessment.\nNext action: Support a regular bedtime routine and ask a health worker if there is loud snoring, pauses in breathing, extreme daytime sleepiness, or major behavior change.\nRed flags: pauses in breathing during sleep, blue lips, difficult to wake, convulsions, severe breathing difficulty",
+    "metadata": {
+      "id": "child_sleep_preschool_3_to_5_years",
+      "domain": "under5_child",
+      "intent": "preschool_sleep_3_to_5_years",
+      "tags": [
+        "sleep",
+        "preschool",
+        "3_5_years",
+        "routine",
+        "snoring"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 5,
+    "text": "Q: How should a baby sleep safely?\nQ: What is safe sleep for a baby?\nQ: Should my baby sleep on the back or side?\nQ: Can I put pillows in my baby's cot?\nA: For babies under 1 year, safe sleep means placing the baby on their back for every sleep, on a firm flat surface, with no pillows, loose blankets, toys, or soft bedding. Keep the baby away from smoke and overheating. Room sharing is safer than bed sharing for young babies.\nNext action: Place the baby on their back in a clear cot or bassinet for every sleep. Remove pillows, loose blankets, toys, and soft objects.\nRed flags: baby found blue, not breathing normally, difficult to wake, choking, fever with poor feeding",
+    "metadata": {
+      "id": "child_safe_sleep_under_one",
+      "domain": "under5_child",
+      "intent": "safe_sleep_under_one_year",
+      "tags": [
+        "safe_sleep",
+        "infant",
+        "newborn",
+        "cot",
+        "back_sleeping"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 6,
+    "text": "Q: Is it safe to sleep in the same bed with my baby?\nQ: Can my newborn sleep in my bed?\nQ: Should I co sleep with my baby?\nQ: Is bed sharing safe for a baby?\nA: Bed sharing can increase the risk of suffocation and sleep-related death, especially for babies under 6 months, premature babies, low birth weight babies, or if an adult is very tired, smokes, drinks alcohol, uses sedating medicine, or sleeps on a sofa. The safer choice is room sharing with the baby on a separate firm sleep surface.\nNext action: Use a separate cot or bassinet near the caregiver's bed. Avoid sleeping with the baby on a sofa, chair, or soft mattress.\nRed flags: baby not breathing normally, blue lips, difficult to wake, choking, premature or low birth weight baby",
+    "metadata": {
+      "id": "child_sleep_bedsharing_risk",
+      "domain": "under5_child",
+      "intent": "bedsharing_safe_sleep_risk",
+      "tags": [
+        "safe_sleep",
+        "bedsharing",
+        "co_sleeping",
+        "infant",
+        "newborn"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 7,
+    "text": "Q: My child is sleeping too much should I worry?\nQ: My baby is hard to wake\nQ: Child is very sleepy and not feeding\nQ: Is too much sleep a warning sign in a child?\nA: A child who is just sleeping longer after a busy day may be okay, but unusual sleepiness can be a danger sign if the child is hard to wake, weak, confused, not feeding or drinking, has fever, vomiting, diarrhoea, breathing difficulty, convulsions, or dehydration signs. This needs urgent assessment.\nNext action: Seek urgent care now if the child is difficult to wake, cannot drink or breastfeed, has breathing difficulty, convulsions, or signs of dehydration.\nRed flags: difficult to wake, unable to drink or breastfeed, convulsions, breathing difficulty, dehydration, fever with lethargy",
+    "metadata": {
+      "id": "child_sleep_too_sleepy_danger",
+      "domain": "under5_child",
+      "intent": "excessive_sleepiness_child_danger",
+      "tags": [
+        "sleep",
+        "lethargy",
+        "danger_signs",
+        "urgent_referral",
+        "under5"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 8,
+    "text": "Q: How can I help my child sleep better?\nQ: How do I make a bedtime routine for a child?\nQ: My baby does not sleep well at night\nQ: What can help a toddler sleep?\nA: A sleep routine can include feeding earlier if age appropriate, bathing or cleaning, quiet play, dim lights, a short story or song, and the same sleep time most nights. Keep screens away before bed, keep the sleep area calm, and respond calmly to night waking. Do not give sedating medicines or alcohol to make a child sleep.\nNext action: Start a simple consistent bedtime routine and review feeding, illness, pain, teething, noise, and screen time if sleep is poor.\nRed flags: difficult to wake, breathing difficulty, persistent crying with fever, poor feeding, convulsions",
+    "metadata": {
+      "id": "child_sleep_routine_help",
+      "domain": "under5_child",
+      "intent": "child_sleep_routine_help",
+      "tags": [
+        "sleep",
+        "routine",
+        "night_waking",
+        "toddler",
+        "infant"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 9,
+    "text": "Q: My child snores loudly while sleeping\nQ: Child stops breathing during sleep\nQ: My child breathes badly while asleep\nQ: Is snoring dangerous in a child?\nA: Occasional light snoring can happen with a blocked nose, but loud frequent snoring, pauses in breathing, gasping, blue lips, chest pulling in, or daytime sleepiness should be assessed. Breathing problems during sleep may be serious, especially in infants or children with illness.\nNext action: Arrange clinic review for frequent loud snoring or breathing pauses. Seek urgent care if the child has blue lips, severe breathing difficulty, or is difficult to wake.\nRed flags: pauses in breathing, blue lips, chest indrawing, severe breathing difficulty, difficult to wake",
+    "metadata": {
+      "id": "child_sleep_snoring_breathing",
+      "domain": "under5_child",
+      "intent": "child_sleep_snoring_breathing_concern",
+      "tags": [
+        "sleep",
+        "snoring",
+        "breathing",
+        "urgent_referral",
+        "under5"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 10,
+    "text": "Q: What food can I give a baby under 6 months?\nQ: Can a 2 month baby eat porridge?\nQ: What should a 3 month old baby eat?\nQ: Should a 5 month baby eat solid food?\nA: For most babies from birth to 6 months, breast milk alone is recommended. If breastfeeding is not possible, use properly prepared infant formula. Do not give porridge, sadza, juice, tea, water as a main feed, or other solid foods before the baby is developmentally ready, usually around 6 months, unless a clinician advises otherwise.\nNext action: Continue exclusive breastfeeding or safe formula feeding and discuss feeding concerns with a health worker, especially if weight gain is poor.\nRed flags: poor weight gain, poor feeding, vomiting everything, dehydration, fever, difficult to wake",
+    "metadata": {
+      "id": "child_feeding_birth_to_6_months",
+      "domain": "under5_child",
+      "intent": "feeding_birth_to_6_months",
+      "tags": [
+        "feeding",
+        "breastfeeding",
+        "0_6_months",
+        "exclusive_breastfeeding",
+        "solids"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 11,
+    "text": "Q: How do I safely prepare formula for my baby?\nQ: What should I know about formula feeding?\nQ: Can I dilute baby formula to make it last?\nQ: How much water should I add to formula?\nA: Prepare infant formula exactly as instructed on the tin or by a health worker. Use safe water, clean hands, and clean feeding equipment. Do not dilute formula to make it last longer because this can cause poor nutrition and dangerous salt or water imbalance. Do not make formula stronger than instructed either.\nNext action: Follow the formula instructions exactly and ask a health worker if you are unsure about preparation, feeding amount, or hygiene.\nRed flags: vomiting everything, diarrhoea, poor feeding, poor weight gain, dehydration, fever",
+    "metadata": {
+      "id": "child_feeding_formula_safety",
+      "domain": "under5_child",
+      "intent": "infant_formula_safety",
+      "tags": [
+        "feeding",
+        "formula",
+        "infant",
+        "hygiene",
+        "safety"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 12,
+    "text": "Q: When should I start giving my baby food?\nQ: When can a baby start solids?\nQ: What age can I give porridge to a baby?\nQ: Can a 6 month baby start eating food?\nA: Complementary foods are usually started at around 6 months while continuing breastfeeding. Signs of readiness include good head control, sitting with support, showing interest in food, and being able to move soft food in the mouth. Start with soft mashed foods and increase variety, thickness, and amount gradually.\nNext action: Begin soft mashed complementary foods around 6 months while continuing breastfeeding, and keep feeding utensils clean.\nRed flags: choking, poor feeding, vomiting everything, diarrhoea, rash or swelling after food, poor weight gain",
+    "metadata": {
+      "id": "child_feeding_start_solids_around_6_months",
+      "domain": "under5_child",
+      "intent": "starting_complementary_foods",
+      "tags": [
+        "feeding",
+        "solids",
+        "6_months",
+        "complementary_foods",
+        "weaning"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 13,
+    "text": "Q: What first foods can I give a 6 month baby?\nQ: What food is good when starting solids?\nQ: Can I give mashed food to a 6 month baby?\nQ: What should my baby eat first?\nA: Good first foods around 6 months include soft mashed family foods, iron-rich foods, thick porridge, mashed beans, lentils, well-cooked mashed egg, fish, chicken or meat, avocado, banana, sweet potato, pumpkin, and other soft vegetables or fruits. Food should be soft enough to swallow and not a choking risk.\nNext action: Offer small amounts of soft mashed food 2 to 3 times a day and continue breastfeeding. Introduce one new food at a time if allergy is a concern.\nRed flags: choking, rash after food, face or lip swelling, vomiting repeatedly, diarrhoea with dehydration",
+    "metadata": {
+      "id": "child_feeding_first_foods_6_months",
+      "domain": "under5_child",
+      "intent": "first_foods_for_6_month_baby",
+      "tags": [
+        "feeding",
+        "first_foods",
+        "6_months",
+        "iron_rich_foods",
+        "complementary_foods"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 14,
+    "text": "Q: How often should a 6 month baby eat?\nQ: How many meals for a 7 month baby?\nQ: What should an 8 month baby eat daily?\nQ: Feeding schedule for 6 to 8 months\nA: From 6 to 8 months, many babies need breastfeeding on demand plus complementary foods about 2 to 3 times per day. Start with small amounts and increase as the baby accepts food. Foods should be soft, thick, and nutrient-rich, not watery or mostly sugar.\nNext action: Offer 2 to 3 small meals daily, continue breastfeeding, and include iron-rich foods such as beans, egg, meat, fish, or fortified cereal where available.\nRed flags: poor weight gain, refusing all feeds, vomiting everything, diarrhoea, dehydration, choking",
+    "metadata": {
+      "id": "child_feeding_6_to_8_months_frequency",
+      "domain": "under5_child",
+      "intent": "feeding_6_to_8_months_frequency",
+      "tags": [
+        "feeding",
+        "6_8_months",
+        "meal_frequency",
+        "complementary_foods",
+        "breastfeeding"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 15,
+    "text": "Q: How often should a 9 month baby eat?\nQ: What food for a 10 month old baby?\nQ: How many meals for an 11 month baby?\nQ: Feeding a baby from 9 to 11 months\nA: From 9 to 11 months, many babies need breastfeeding plus 3 to 4 meals per day, with 1 to 2 nutritious snacks if hungry. Food can become more mashed, chopped, and varied as the baby learns to chew, but avoid hard round foods that can cause choking.\nNext action: Give varied family foods made soft and safe, include protein and iron-rich foods, and continue breastfeeding.\nRed flags: choking, poor growth, persistent vomiting, diarrhoea with dehydration, rash or swelling after food",
+    "metadata": {
+      "id": "child_feeding_9_to_11_months_frequency",
+      "domain": "under5_child",
+      "intent": "feeding_9_to_11_months_frequency",
+      "tags": [
+        "feeding",
+        "9_11_months",
+        "meal_frequency",
+        "family_foods",
+        "snacks"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 16,
+    "text": "Q: What should a 1 year old child eat?\nQ: How many meals should a toddler eat?\nQ: Food for a 12 month child\nQ: What should my 18 month child eat?\nA: From 12 to 24 months, children can usually eat safe family foods chopped into small pieces, with 3 to 4 meals per day and 1 to 2 healthy snacks. Continue breastfeeding if possible. Meals should include staple foods, vegetables, fruits, and protein foods such as beans, eggs, fish, chicken, meat, groundnuts paste if safe, or dairy if tolerated.\nNext action: Offer varied family foods in small safe pieces, avoid choking hazards, and keep feeding patiently without forcing.\nRed flags: poor weight gain, refusing food and drink, choking, persistent diarrhoea, vomiting everything, lethargy",
+    "metadata": {
+      "id": "child_feeding_12_to_24_months",
+      "domain": "under5_child",
+      "intent": "feeding_12_to_24_months",
+      "tags": [
+        "feeding",
+        "toddler",
+        "12_24_months",
+        "family_foods",
+        "meal_frequency"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 17,
+    "text": "Q: What foods should I not give a baby under 1 year?\nQ: Can I give honey to my baby?\nQ: What should babies not eat?\nQ: Foods to avoid for a baby\nA: Avoid honey before 12 months because of botulism risk. Avoid whole nuts, hard sweets, popcorn, whole grapes, large chunks of meat, raw carrot pieces, and other choking hazards. Avoid sugary drinks, tea, coffee, alcohol, very salty foods, and highly processed snacks. Cow's milk should not be the main drink before 12 months, though small amounts in cooked food may be acceptable.\nNext action: Choose soft age-appropriate foods and cut food into small safe pieces. Ask a health worker if unsure about a specific food.\nRed flags: choking, wheezing after food, face or lip swelling, repeated vomiting, diarrhoea with dehydration",
+    "metadata": {
+      "id": "child_foods_to_avoid_under_one",
+      "domain": "under5_child",
+      "intent": "foods_to_avoid_under_one",
+      "tags": [
+        "feeding",
+        "foods_to_avoid",
+        "under_one",
+        "honey",
+        "choking"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 18,
+    "text": "Q: What foods can choke a child?\nQ: Can babies eat whole grapes?\nQ: Can I give nuts to my baby?\nQ: What food should I cut small for a toddler?\nA: Choking hazards include whole grapes, whole nuts, hard sweets, popcorn, chunks of meat or cheese, raw carrot pieces, sausages cut into rounds, large apple pieces, and spoonfuls of thick peanut butter. For young children, cook hard foods until soft, cut round foods lengthwise and small, remove bones and seeds, and supervise eating.\nNext action: Prepare food in small safe pieces and watch the child while eating. Seek urgent help if choking occurs or breathing is affected.\nRed flags: choking, cannot breathe, blue lips, persistent coughing after choking, noisy breathing",
+    "metadata": {
+      "id": "child_foods_to_avoid_choking",
+      "domain": "under5_child",
+      "intent": "choking_hazard_foods",
+      "tags": [
+        "feeding",
+        "choking",
+        "food_safety",
+        "toddler",
+        "infant"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 19,
+    "text": "Q: Can I give juice to my baby?\nQ: Can a child drink tea or coffee?\nQ: What drinks should babies avoid?\nQ: Can I give fizzy drinks to my child?\nA: Babies and young children should avoid sugary drinks, fizzy drinks, energy drinks, tea, coffee, and alcohol. These can reduce appetite for nutritious foods, harm teeth, and may affect sleep or health. For babies under 6 months, breast milk or correctly prepared formula is usually enough. After 6 months, small amounts of safe water can be offered with meals.\nNext action: Use breast milk or formula for infants, and safe water with meals after 6 months. Avoid sweet drinks and caffeine drinks.\nRed flags: poor feeding, dehydration, diarrhoea, vomiting, difficult to wake",
+    "metadata": {
+      "id": "child_foods_to_avoid_drinks",
+      "domain": "under5_child",
+      "intent": "drinks_to_avoid_child",
+      "tags": [
+        "feeding",
+        "drinks",
+        "juice",
+        "tea",
+        "coffee",
+        "water"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 20,
+    "text": "Q: How do I know if my child is allergic to food?\nQ: Baby has rash after eating egg\nQ: Child lips swollen after food\nQ: What are food allergy warning signs?\nA: Food allergy signs can include hives, rash, vomiting, diarrhoea, swelling of the lips, face or eyes, coughing, wheezing, or trouble breathing. Swelling, wheezing, repeated vomiting, weakness, or breathing difficulty after food can be an emergency.\nNext action: Stop the suspected food and seek medical advice. Go urgently if there is swelling of the face or lips, wheezing, breathing difficulty, or the child becomes weak or very sleepy.\nRed flags: face swelling, lip swelling, wheezing, breathing difficulty, repeated vomiting, collapse",
+    "metadata": {
+      "id": "child_food_allergy_warning",
+      "domain": "under5_child",
+      "intent": "food_allergy_warning_signs",
+      "tags": [
+        "feeding",
+        "food_allergy",
+        "rash",
+        "swelling",
+        "urgent_referral"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 21,
+    "text": "Q: Can I give egg to my baby?\nQ: Can a baby eat fish?\nQ: Can I give meat to a 7 month baby?\nQ: What protein foods are good for a child?\nA: From around 6 months, well-cooked egg, fish, chicken, meat, beans, lentils, and other protein foods can be part of complementary feeding if prepared safely. They should be soft, mashed or finely chopped, and free of bones. These foods help provide protein, iron, zinc, and other nutrients for growth.\nNext action: Introduce well-cooked soft protein foods in small amounts and watch for allergy signs, choking risk, or stomach upset.\nRed flags: choking, rash or swelling after food, wheezing, repeated vomiting, diarrhoea with dehydration",
+    "metadata": {
+      "id": "child_feeding_eggs_meat_fish",
+      "domain": "under5_child",
+      "intent": "protein_foods_for_child",
+      "tags": [
+        "feeding",
+        "protein",
+        "egg",
+        "fish",
+        "meat",
+        "6_months"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 22,
+    "text": "Q: What fruits can I give my baby?\nQ: Can I give banana to a baby?\nQ: What vegetables are good for a child?\nQ: Can a baby eat avocado or sweet potato?\nA: From around 6 months, soft mashed fruits and vegetables such as banana, avocado, pumpkin, sweet potato, carrots cooked soft, leafy vegetables finely chopped, and other local seasonal produce can be offered. Fruits and vegetables are helpful, but children also need energy and protein foods, not only watery fruits.\nNext action: Offer fruits and vegetables as part of varied meals with staple and protein foods, prepared soft and clean.\nRed flags: choking, rash after food, vomiting everything, diarrhoea with dehydration, poor weight gain",
+    "metadata": {
+      "id": "child_feeding_fruits_vegetables",
+      "domain": "under5_child",
+      "intent": "fruits_and_vegetables_for_child",
+      "tags": [
+        "feeding",
+        "fruits",
+        "vegetables",
+        "6_months",
+        "complementary_foods"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 23,
+    "text": "Q: Can I give porridge to my baby?\nQ: Can a baby eat sadza?\nQ: What porridge is good for a child?\nQ: Is watery porridge enough for a baby?\nA: From around 6 months, thick soft porridge or soft sadza can be used as part of complementary feeding, but it should not be too watery. Add nutrient-rich foods when possible, such as mashed beans, groundnut paste if safe and smooth, egg, fish, meat, vegetables, or a little oil to improve energy. Avoid adding much sugar or salt.\nNext action: Use thick soft porridge or sadza with added nutritious foods, and continue breastfeeding.\nRed flags: poor weight gain, choking, vomiting everything, diarrhoea, poor feeding",
+    "metadata": {
+      "id": "child_feeding_porridge_sadza",
+      "domain": "under5_child",
+      "intent": "porridge_sadza_for_child",
+      "tags": [
+        "feeding",
+        "porridge",
+        "sadza",
+        "6_months",
+        "energy_dense_foods"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 24,
+    "text": "Q: Can I add sugar to baby food?\nQ: Can I add salt to baby food?\nQ: Are chips and sweets okay for toddlers?\nQ: What processed foods should children avoid?\nA: Babies and young children should have little or no added salt and sugar. Too much salt can stress the kidneys, and sugar increases tooth decay and reduces appetite for nutritious foods. Limit sweets, chips, biscuits, sugary cereals, fizzy drinks, and highly processed snacks.\nNext action: Flavor food with natural ingredients and give nutritious meals and snacks instead of salty or sugary processed foods.\nRed flags: poor feeding, poor weight gain, vomiting, diarrhoea, dehydration",
+    "metadata": {
+      "id": "child_feeding_salt_sugar_processed",
+      "domain": "under5_child",
+      "intent": "avoid_salt_sugar_processed_foods",
+      "tags": [
+        "feeding",
+        "salt",
+        "sugar",
+        "processed_foods",
+        "toddler"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 25,
+    "text": "Q: What should I feed a sick child?\nQ: My child is sick and not eating\nQ: Should I continue breastfeeding when baby is sick?\nQ: What food for a child with fever?\nA: When a child is sick, continue breastfeeding or usual safe fluids and offer small frequent feeds. Soft foods may be easier. After illness, give an extra meal each day for about 1 to 2 weeks to help catch up. A child who cannot drink or breastfeed, vomits everything, is very sleepy, or has dehydration signs needs urgent care.\nNext action: Offer small frequent fluids and foods, continue breastfeeding, and seek care urgently if the child cannot drink, vomits everything, or is unusually sleepy.\nRed flags: unable to drink or breastfeed, vomits everything, dehydration, difficult to wake, convulsions, breathing difficulty",
+    "metadata": {
+      "id": "child_feeding_sick_child",
+      "domain": "under5_child",
+      "intent": "feeding_sick_child",
+      "tags": [
+        "feeding",
+        "sick_child",
+        "fever",
+        "breastfeeding",
+        "danger_signs"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 26,
+    "text": "Q: My child does not want to eat\nQ: Baby has poor appetite\nQ: Toddler refuses food what should I do?\nQ: My child eats very little\nA: Poor appetite can happen with teething, minor illness, tiredness, too many sweet drinks, or pressure during feeding. Offer small frequent meals, keep mealtimes calm, avoid forcing, and limit sugary drinks. But poor appetite with poor drinking, weight loss, fever, vomiting, diarrhoea, mouth sores, or unusual sleepiness needs assessment.\nNext action: Try small nutritious meals and fluids, and arrange clinic review if appetite stays poor or growth is affected.\nRed flags: unable to drink, weight loss, fever, vomiting everything, diarrhoea with dehydration, difficult to wake",
+    "metadata": {
+      "id": "child_feeding_poor_appetite",
+      "domain": "under5_child",
+      "intent": "poor_appetite_child",
+      "tags": [
+        "feeding",
+        "poor_appetite",
+        "growth",
+        "toddler",
+        "infant"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 27,
+    "text": "Q: Can I give water to my baby?\nQ: Should a newborn drink water?\nQ: When can babies drink water?\nQ: Can a 4 month baby drink water?\nA: Babies under 6 months usually do not need water if they are breastfeeding well or taking correctly prepared formula, unless a clinician advises it. Giving water too early can reduce milk intake and may be unsafe if water is not clean. After about 6 months, small amounts of safe water can be offered with meals while breastfeeding or formula continues.\nNext action: Use breast milk or formula as the main drink before 6 months. After 6 months, offer small amounts of safe water with meals.\nRed flags: dehydration, poor feeding, vomiting everything, diarrhoea, fever, difficult to wake",
+    "metadata": {
+      "id": "child_feeding_water_by_age",
+      "domain": "under5_child",
+      "intent": "water_for_baby_by_age",
+      "tags": [
+        "feeding",
+        "water",
+        "0_6_months",
+        "6_months",
+        "hydration"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 28,
+    "text": "Q: Can I give cow milk to a baby?\nQ: When can a baby drink cow's milk?\nQ: Can cow milk replace formula before 1 year?\nQ: Can a 9 month baby drink cow milk?\nA: Cow's milk should not be the main drink before 12 months because it does not have the right balance of nutrients for young babies and can increase iron deficiency risk. Small amounts in cooked foods may be acceptable after solids are started. After 12 months, pasteurized cow's milk can be used if tolerated, along with a varied diet.\nNext action: Use breast milk or infant formula as the main milk before 12 months, and ask a health worker if breastfeeding or formula is difficult.\nRed flags: poor weight gain, blood in stool, persistent diarrhoea, vomiting, rash or swelling after milk",
+    "metadata": {
+      "id": "child_feeding_cow_milk_by_age",
+      "domain": "under5_child",
+      "intent": "cow_milk_by_age",
+      "tags": [
+        "feeding",
+        "cow_milk",
+        "under_one",
+        "formula",
+        "iron"
+      ]
+    }
+  },
+  {
+    "source": "child_sleep_feeding_qa.jsonl",
+    "source_type": "qa",
+    "chunk_id": 29,
+    "text": "Q: Can hunger make a baby wake at night?\nQ: Does feeding affect baby sleep?\nQ: My baby wakes often to breastfeed\nQ: Child sleeps badly after eating\nA: Feeding and sleep are connected. Young babies wake often because they need frequent feeds. Older babies may wake from hunger, habit, teething, illness, or changes in routine. Avoid heavy sugary foods or caffeine drinks. If a child wakes with vomiting, diarrhoea, cough, fever, pain, or breathing difficulty, check for illness rather than only changing the sleep routine.\nNext action: Match sleep advice to the child's age, continue age-appropriate feeding, and assess for illness if sleep suddenly worsens.\nRed flags: vomiting everything, diarrhoea with dehydration, breathing difficulty, fever, poor feeding, difficult to wake",
+    "metadata": {
+      "id": "child_sleep_and_feeding_link",
+      "domain": "under5_child",
+      "intent": "sleep_feeding_link",
+      "tags": [
+        "sleep",
+        "feeding",
+        "night_waking",
+        "infant",
+        "toddler"
       ]
     }
   }
