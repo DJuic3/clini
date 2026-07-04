@@ -19,8 +19,6 @@ export default function NewUserPage() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('Password123!');
-  const [pin, setPin] = useState('1234');
   const [facilityId, setFacilityId] = useState('');
   const [languagePref, setLanguagePref] = useState<'en' | 'sn' | 'nd'>('en');
   const [roleCode, setRoleCode] = useState<RoleCode>('employee_staff');
@@ -44,8 +42,6 @@ export default function NewUserPage() {
         fullName,
         email: email || undefined,
         phone: phone || undefined,
-        password: password || undefined,
-        pin: pin || undefined,
         roleCode,
         facilityId: facilityId ? Number(facilityId) : undefined,
         languagePref,
@@ -131,32 +127,12 @@ export default function NewUserPage() {
           <section className="card">
             <h3 style={{ marginTop: 0 }}>Access credentials</h3>
             <p className="muted">
-              Provide at least one sign-in method. Defaults are for demo users.
+              New users are created with the temporary password{' '}
+              <strong>password</strong>. They must change it on first login.
             </p>
-            <div className="field">
-              <label className="label" htmlFor="password">
-                Password
-              </label>
-              <input
-                id="password"
-                className="input"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-              />
-            </div>
-
-            <div className="field">
-              <label className="label" htmlFor="pin">
-                PIN
-              </label>
-              <input
-                id="pin"
-                className="input"
-                value={pin}
-                onChange={(event) => setPin(event.target.value)}
-                minLength={4}
-                maxLength={6}
-              />
+            <div className="stat">
+              <h3>Temporary password</h3>
+              <p style={{ fontSize: '1.2rem' }}>password</p>
             </div>
           </section>
         </div>

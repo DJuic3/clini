@@ -87,6 +87,16 @@ export async function login(
   });
 }
 
+export async function changePassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<LoginResponse> {
+  return apiFetch<LoginResponse>('/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+}
+
 export async function getCurrentUser(): Promise<AuthUser> {
   const data = await apiFetch<{ user: AuthUser }>('/auth/me');
   return data.user;

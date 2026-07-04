@@ -21,6 +21,7 @@ import {
 import { writeAudit } from '../utils/audit';
 
 const router = Router();
+const DEFAULT_INITIAL_PASSWORD = 'password';
 
 router.use(authenticate);
 
@@ -130,8 +131,6 @@ router.post('/', requirePermissions('user:manage'), async (req, res) => {
     fullName: z.string().min(2),
     phone: z.string().optional(),
     email: z.string().email().optional(),
-    password: z.string().min(6).optional(),
-    pin: z.string().min(4).max(6).optional(),
     roleCode: z.string(),
     facilityId: z.number().optional(),
     languagePref: z.enum(['en', 'sn', 'nd']).optional(),
@@ -146,26 +145,15 @@ router.post('/', requirePermissions('user:manage'), async (req, res) => {
     return res.status(400).json({ error: 'Invalid role' });
   }
 
-  if (!parsed.data.password && !parsed.data.pin) {
-    return res.status(400).json({ error: 'Password or PIN is required' });
-  }
-
-  const passwordHash = parsed.data.password
-    ? await bcrypt.hash(parsed.data.password, 10)
-    : undefined;
-  const pinHash = parsed.data.pin
-    ? await bcrypt.hash(parsed.data.pin, 10)
-    : undefined;
-
   const created = await createUser({
     fullName: parsed.data.fullName,
     phone: parsed.data.phone,
     email: parsed.data.email,
-    passwordHash,
-    pinHash,
+    passwordHash: await bcrypt.hash(DEFAULT_INITIAL_PASSWORD, 10),
     facilityId: parsed.data.facilityId,
     roleCode: parsed.data.roleCode,
     languagePref: parsed.data.languagePref,
+    mustChangePassword: true,
   });
 
   await writeAudit({

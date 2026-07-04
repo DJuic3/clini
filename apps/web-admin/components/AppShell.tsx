@@ -52,6 +52,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user) return;
 
+    if (user.mustChangePassword && pathname !== '/change-password') {
+      router.replace('/change-password');
+      return;
+    }
+
     const navItem = getNavItemForPath(pathname);
     if (!navItem) return;
 

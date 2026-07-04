@@ -13,6 +13,8 @@ import {
 } from '@/lib/api';
 
 function getPostLoginPath(user: AuthUser) {
+  if (user.mustChangePassword) return '/change-password';
+
   const defaultPath = getDefaultLandingPath(user.permissions);
   if (typeof window === 'undefined') return defaultPath;
 

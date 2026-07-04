@@ -8,6 +8,7 @@ export interface AuthUser {
   email: string | null;
   facilityId: number | null;
   languagePref: string;
+  mustChangePassword: boolean;
   roles: RoleCode[];
   permissions: PermissionCode[];
 }

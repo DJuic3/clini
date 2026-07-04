@@ -30,8 +30,6 @@ export interface UserFormPayload {
 }
 
 export interface CreateUserPayload extends UserFormPayload {
-  password?: string;
-  pin?: string;
   roleCode: RoleCode;
 }
 

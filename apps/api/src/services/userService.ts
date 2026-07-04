@@ -12,6 +12,7 @@ interface UserRow {
   facility_id: number | null;
   language_pref: string;
   is_active: number;
+  must_change_password: number;
 }
 
 export async function findUserByPhoneOrEmail(
@@ -72,6 +73,7 @@ export async function toAuthUser(user: UserRow): Promise<AuthUser> {
     email: user.email,
     facilityId: user.facility_id,
     languagePref: user.language_pref,
+    mustChangePassword: Boolean(user.must_change_password),
     roles,
     permissions,
   };
@@ -145,10 +147,11 @@ export async function createUser(input: {
   facilityId?: number;
   roleCode: RoleCode;
   languagePref?: string;
+  mustChangePassword?: boolean;
 }) {
   const [result] = await pool.query<ResultSetHeader>(
-    `INSERT INTO users (full_name, phone, email, password_hash, pin_hash, facility_id, language_pref)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO users (full_name, phone, email, password_hash, pin_hash, facility_id, language_pref, must_change_password)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       input.fullName,
       input.phone || null,
@@ -157,6 +160,7 @@ export async function createUser(input: {
       input.pinHash || null,
       input.facilityId || null,
       input.languagePref || 'en',
+      input.mustChangePassword ? 1 : 0,
     ],
   );
 
@@ -197,6 +201,25 @@ export async function updateUser(input: {
       input.email || null,
       input.facilityId || null,
       input.languagePref,
+      input.userId,
+    ],
+  );
+
+  return result.affectedRows > 0;
+}
+
+export async function updateUserPassword(input: {
+  userId: number;
+  passwordHash: string;
+  mustChangePassword?: boolean;
+}) {
+  const [result] = await pool.query<ResultSetHeader>(
+    `UPDATE users
+     SET password_hash = ?, must_change_password = ?
+     WHERE id = ?`,
+    [
+      input.passwordHash,
+      input.mustChangePassword ? 1 : 0,
       input.userId,
     ],
   );

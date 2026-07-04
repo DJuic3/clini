@@ -7,8 +7,10 @@ import { env } from '../config/env';
 import { authenticate } from '../middleware/auth';
 import {
   createUser,
+  findUserById,
   findUserByPhoneOrEmail,
   toAuthUser,
+  updateUserPassword,
 } from '../services/userService';
 import { writeAudit } from '../utils/audit';
 
@@ -142,6 +144,58 @@ router.post('/register', async (req, res) => {
 
 router.get('/me', authenticate, async (req, res) => {
   return res.json({ user: req.user });
+});
+
+router.post('/change-password', authenticate, async (req, res) => {
+  const schema = z.object({
+    currentPassword: z.string().min(1),
+    newPassword: z.string().min(8),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.flatten() });
+  }
+
+  if (parsed.data.newPassword.toLowerCase() === 'password') {
+    return res.status(400).json({
+      error: 'Choose a new password that is different from the default password.',
+    });
+  }
+
+  const user = await findUserById(req.user!.id);
+  if (!user?.password_hash) {
+    return res.status(404).json({ error: 'User password record not found' });
+  }
+
+  const valid = await bcrypt.compare(parsed.data.currentPassword, user.password_hash);
+  if (!valid) {
+    return res.status(401).json({ error: 'Current password is incorrect' });
+  }
+
+  await updateUserPassword({
+    userId: user.id,
+    passwordHash: await bcrypt.hash(parsed.data.newPassword, 10),
+    mustChangePassword: false,
+  });
+
+  const updated = await findUserById(user.id);
+  if (!updated) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  const authUser = await toAuthUser(updated);
+  const token = jwt.sign(authUser, env.jwtSecret, {
+    expiresIn: env.jwtExpiresIn,
+  } as jwt.SignOptions);
+
+  await writeAudit({
+    userId: authUser.id,
+    action: 'auth.change_password',
+    resourceType: 'user',
+    resourceId: authUser.id,
+  });
+
+  return res.json({ token, user: authUser });
 });
 
 export default router;
