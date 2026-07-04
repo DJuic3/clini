@@ -1,0 +1,27 @@
+import type { NextRequest } from 'next/server';
+import { NextResponse } from 'next/server';
+
+const TOKEN_COOKIE = 'clini_voice_token';
+const PUBLIC_PATHS = new Set(['/']);
+
+export function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  if (PUBLIC_PATHS.has(pathname)) {
+    return NextResponse.next();
+  }
+
+  if (request.cookies.has(TOKEN_COOKIE)) {
+    return NextResponse.next();
+  }
+
+  const loginUrl = request.nextUrl.clone();
+  loginUrl.pathname = '/';
+  loginUrl.searchParams.set('next', pathname);
+
+  return NextResponse.redirect(loginUrl);
+}
+
+export const config = {
+  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
+};

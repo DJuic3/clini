@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "CliniVoice AI",
+    "slug": "clini-voice-ai",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "clinivoice",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "zw.clinivoice.ai"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0F766E"
+      },
+      "package": "zw.clinivoice.ai"
+    },
+    "plugins": ["expo-router", "expo-secure-store"]
+  }
+}

@@ -1,0 +1,93 @@
+import type { AuthUser, LoginResponse } from '@clini_voice_ai/shared';
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const TOKEN_KEY = 'clini_voice_token';
+const USER_KEY = 'clini_voice_user';
+const TOKEN_COOKIE = 'clini_voice_token';
+
+function setSessionCookie(token: string) {
+  if (typeof document === 'undefined') return;
+  document.cookie = `${TOKEN_COOKIE}=${encodeURIComponent(
+    token,
+  )}; Path=/; SameSite=Lax`;
+}
+
+function clearSessionCookie() {
+  if (typeof document === 'undefined') return;
+  document.cookie = `${TOKEN_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax`;
+}
+
+export function getToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setSession(token: string, user: AuthUser) {
+  localStorage.setItem(TOKEN_KEY, token);
+  localStorage.setItem(USER_KEY, JSON.stringify(user));
+  setSessionCookie(token);
+}
+
+export function clearSession() {
+  if (typeof window !== 'undefined') {
+    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(USER_KEY);
+  }
+  clearSessionCookie();
+}
+
+export function getStoredUser(): AuthUser | null {
+  if (typeof window === 'undefined') return null;
+  const raw = localStorage.getItem(USER_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as AuthUser;
+  } catch {
+    localStorage.removeItem(USER_KEY);
+    return null;
+  }
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const token = getToken();
+  const headers: HeadersInit = {
+    'Content-Type': 'application/json',
+    ...(options.headers || {}),
+  };
+
+  if (token) {
+    (headers as Record<string, string>).Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers,
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401) {
+      clearSession();
+    }
+    throw new Error(data.error || 'Request failed');
+  }
+  return data as T;
+}
+
+export async function login(
+  identifier: string,
+  password: string,
+): Promise<LoginResponse> {
+  return apiFetch<LoginResponse>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ identifier, password }),
+  });
+}
+
+export async function getCurrentUser(): Promise<AuthUser> {
+  const data = await apiFetch<{ user: AuthUser }>('/auth/me');
+  return data.user;
+}

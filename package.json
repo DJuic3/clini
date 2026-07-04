@@ -1,0 +1,26 @@
+{
+  "name": "clini_voice_ai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "CliniVoice AI — Voice-First Maternal & Child Health Triage for Senga, Gweru, Zimbabwe",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@clini_voice_ai/api",
+    "dev:admin": "npm run dev --workspace=@clini_voice_ai/web-admin",
+    "dev:mobile": "npm run start --workspace=@clini_voice_ai/mobile",
+    "build:shared": "npm run build --workspace=@clini_voice_ai/shared",
+    "build:api": "npm run build --workspace=@clini_voice_ai/api",
+    "build:admin": "npm run build --workspace=@clini_voice_ai/web-admin",
+    "db:up": "docker compose -f infra/docker-compose.yml up -d",
+    "db:down": "docker compose -f infra/docker-compose.yml down",
+    "db:migrate": "npm run migrate --workspace=@clini_voice_ai/api",
+    "db:seed": "npm run seed --workspace=@clini_voice_ai/api",
+    "db:seed:patients": "npm run seed:patients --workspace=@clini_voice_ai/api"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,155 @@
+import type { PermissionCode } from './permissions';
+import { hasAnyPermission, hasPermission } from './permissions';
+
+export type NavPermissionMode = 'all' | 'any';
+
+export interface NavItem {
+  id: string;
+  href: string;
+  label: string;
+  description?: string;
+  /** Permissions required to show this menu item. */
+  permissions: PermissionCode[];
+  /** `all` = every permission required; `any` = at least one. Default: `all`. */
+  permissionMode?: NavPermissionMode;
+  section: 'clinical' | 'administration' | 'account';
+  icon?: string;
+}
+
+export const NAV_SECTIONS: Record<NavItem['section'], string> = {
+  clinical: 'Clinical',
+  administration: 'Administration',
+  account: 'Account',
+};
+
+/**
+ * Universal app navigation.
+ * Menu items are only shown when the signed-in user has the required permissions.
+ */
+export const APP_NAV_ITEMS: NavItem[] = [
+  {
+    id: 'dashboard',
+    href: '/dashboard',
+    label: 'Dashboard',
+    description: 'Pilot and facility overview',
+    permissions: ['pilot:read'],
+    section: 'clinical',
+    icon: 'dashboard',
+  },
+  {
+    id: 'encounters',
+    href: '/encounters',
+    label: 'Encounters',
+    description: 'Triage sessions and risk results',
+    permissions: [
+      'encounter:read_own',
+      'encounter:read_linked',
+      'encounter:read_facility',
+    ],
+    permissionMode: 'any',
+    section: 'clinical',
+    icon: 'encounters',
+  },
+  {
+    id: 'referrals',
+    href: '/referrals',
+    label: 'Referrals',
+    description: 'High-risk referral queue',
+    permissions: ['referral:create', 'referral:review'],
+    permissionMode: 'any',
+    section: 'clinical',
+    icon: 'referrals',
+  },
+  {
+    id: 'protocols',
+    href: '/protocols',
+    label: 'Protocols',
+    description: 'MOHCC and WHO clinical guidance',
+    permissions: ['protocol:read'],
+    section: 'clinical',
+    icon: 'protocols',
+  },
+  {
+    id: 'voice-test',
+    href: '/voice-test',
+    label: 'Voice AI Test',
+    description: 'Ask simple triage questions by voice',
+    permissions: ['protocol:read'],
+    section: 'clinical',
+    icon: 'voice',
+  },
+  {
+    id: 'users',
+    href: '/users',
+    label: 'Users',
+    description: 'Create users and assign roles',
+    permissions: ['user:manage'],
+    section: 'administration',
+    icon: 'users',
+  },
+  {
+    id: 'roles',
+    href: '/roles',
+    label: 'Roles & Rights',
+    description: 'Role and permission matrix',
+    permissions: ['role:manage'],
+    section: 'administration',
+    icon: 'roles',
+  },
+  {
+    id: 'facilities',
+    href: '/facilities',
+    label: 'Facilities',
+    description: 'Clinics, districts, and wards',
+    permissions: ['facility:manage'],
+    section: 'administration',
+    icon: 'facilities',
+  },
+  {
+    id: 'models',
+    href: '/models',
+    label: 'Models',
+    description: 'Risk models and FL rounds',
+    permissions: ['model:read'],
+    section: 'administration',
+    icon: 'models',
+  },
+  {
+    id: 'audit',
+    href: '/audit',
+    label: 'Audit Logs',
+    description: 'Security and administration activity',
+    permissions: ['audit:read'],
+    section: 'administration',
+    icon: 'audit',
+  },
+];
+
+export function canAccessNavItem(
+  userPermissions: string[],
+  item: NavItem,
+): boolean {
+  if (item.permissions.length === 0) return true;
+  if (item.permissionMode === 'any') {
+    return hasAnyPermission(userPermissions, item.permissions);
+  }
+  return hasPermission(userPermissions, item.permissions);
+}
+
+export function getVisibleNavItems(userPermissions: string[]): NavItem[] {
+  return APP_NAV_ITEMS.filter((item) =>
+    canAccessNavItem(userPermissions, item),
+  );
+}
+
+export function getNavItemForPath(pathname: string): NavItem | undefined {
+  return APP_NAV_ITEMS.find(
+    (item) =>
+      pathname === item.href || pathname.startsWith(`${item.href}/`),
+  );
+}
+
+export function getDefaultLandingPath(userPermissions: string[]): string {
+  const visible = getVisibleNavItems(userPermissions);
+  return visible[0]?.href || '/';
+}

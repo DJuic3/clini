@@ -1,0 +1,109 @@
+'use client';
+
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import type { AuthUser } from '@clini_voice_ai/shared';
+import {
+  canAccessNavItem,
+  getDefaultLandingPath,
+  getNavItemForPath,
+} from '@clini_voice_ai/shared';
+import { clearSession, getCurrentUser, getToken, setSession } from '@/lib/api';
+import Sidebar from '@/components/Sidebar';
+
+export default function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function verifySession() {
+      const token = getToken();
+      if (!token) {
+        clearSession();
+        router.replace('/');
+        return;
+      }
+
+      try {
+        const currentUser = await getCurrentUser();
+        if (cancelled) return;
+
+        setSession(token, currentUser);
+        setUser(currentUser);
+      } catch {
+        if (cancelled) return;
+
+        clearSession();
+        router.replace('/');
+      }
+    }
+
+    verifySession();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
+
+  useEffect(() => {
+    if (!user) return;
+
+    const navItem = getNavItemForPath(pathname);
+    if (!navItem) return;
+
+    if (!canAccessNavItem(user.permissions, navItem)) {
+      router.replace(getDefaultLandingPath(user.permissions));
+    }
+  }, [user, pathname, router]);
+
+  function logout() {
+    clearSession();
+    router.replace('/');
+  }
+
+  if (!user) {
+    return (
+      <div className="app-loading">
+        <p className="muted">Loading session…</p>
+      </div>
+    );
+  }
+
+  const current = getNavItemForPath(pathname);
+
+  return (
+    <div className="app-shell">
+      <Sidebar
+        user={user}
+        onLogout={logout}
+        mobileOpen={mobileOpen}
+        onCloseMobile={() => setMobileOpen(false)}
+      />
+
+      <div className="app-main">
+        <header className="app-topbar">
+          <button
+            type="button"
+            className="sidebar-toggle"
+            onClick={() => setMobileOpen(true)}
+            aria-label="Open menu"
+          >
+            ☰
+          </button>
+          <div>
+            <h1 className="page-title">{current?.label || 'CliniVoice AI'}</h1>
+            {current?.description ? (
+              <p className="page-subtitle">{current.description}</p>
+            ) : null}
+          </div>
+        </header>
+
+        <main className="app-content">{children}</main>
+      </div>
+    </div>
+  );
+}
