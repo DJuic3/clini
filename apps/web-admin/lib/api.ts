@@ -48,6 +48,30 @@ export function getStoredUser(): AuthUser | null {
   }
 }
 
+function formatApiError(error: unknown): string {
+  if (!error) return 'Request failed';
+  if (typeof error === 'string') return error;
+  if (typeof error !== 'object' || error === null) return 'Request failed';
+
+  const flattened = error as {
+    formErrors?: string[];
+    fieldErrors?: Record<string, string[]>;
+    message?: string;
+  };
+
+  if (flattened.fieldErrors || flattened.formErrors) {
+    const parts: string[] = [];
+    flattened.formErrors?.forEach((message) => parts.push(message));
+    Object.entries(flattened.fieldErrors || {}).forEach(([field, messages]) => {
+      messages.forEach((message) => parts.push(`${field}: ${message}`));
+    });
+    if (parts.length > 0) return parts.join('. ');
+  }
+
+  if (typeof flattened.message === 'string') return flattened.message;
+  return 'Request failed';
+}
+
 export async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
@@ -72,7 +96,7 @@ export async function apiFetch<T>(
     if (res.status === 401) {
       clearSession();
     }
-    throw new Error(data.error || 'Request failed');
+    throw new Error(formatApiError(data.error));
   }
   return data as T;
 }

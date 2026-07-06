@@ -1,5 +1,8 @@
 import type { ResultSetHeader } from 'mysql2';
+import { isPlaceholderChildName } from '@clini_voice_ai/shared';
 import { pool, query } from '../config/db';
+
+export { isPlaceholderChildName };
 
 export interface HealthRecordRow {
   id: number;
@@ -36,6 +39,7 @@ export interface ChildProfileRow {
   profile_confirmed_at: Date | null;
   facility_name: string | null;
   guardian_names: string | null;
+  mother_name: string | null;
   active_risk_flags: string | null;
 }
 
@@ -49,6 +53,7 @@ export interface GuardianRow {
   id: number;
   full_name: string;
   phone: string | null;
+  email?: string | null;
   relationship: string | null;
   is_primary?: number;
 }
@@ -78,6 +83,155 @@ export function summarizeSymptoms(symptoms: Record<string, unknown> | string | n
     });
 
   return active.length > 0 ? active.join('; ') : 'No symptoms recorded';
+}
+
+export interface ChildIdentity {
+  childName: string | null;
+  motherName: string | null;
+  fatherName: string | null;
+  nameConfirmed: boolean;
+}
+
+export function guardianNameByRelationships(
+  guardians: Array<{ full_name?: string; relationship?: string | null }>,
+  relationships: string[],
+) {
+  const wanted = new Set(relationships.map((relationship) => relationship.toLowerCase()));
+  for (const guardian of guardians) {
+    const relationship = String(guardian.relationship || '').toLowerCase();
+    if (wanted.has(relationship) && guardian.full_name) {
+      return guardian.full_name;
+    }
+  }
+  return null;
+}
+
+export function childNameFromSymptoms(symptoms: Record<string, unknown>) {
+  for (const key of ['childName', 'child_name', 'infantName', 'infant_name', 'name']) {
+    const value = symptoms[key];
+    if (typeof value === 'string' && value.trim() && !isPlaceholderChildName(value)) {
+      return value.trim();
+    }
+  }
+  return null;
+}
+
+export async function getLinkedChildProfileForEncounter(encounterId: number) {
+  const rows = await query<{ child_id: number; full_name: string }[]>(
+    `SELECT cp.id AS child_id, cp.full_name
+     FROM child_encounter_links cel
+     JOIN child_profiles cp ON cp.id = cel.child_id
+     WHERE cel.encounter_id = :encounterId
+     LIMIT 1`,
+    { encounterId },
+  ).catch(() => []);
+  return rows[0] || null;
+}
+
+export async function getLinkedChildNamesForEncounters(encounterIds: number[]) {
+  if (encounterIds.length === 0) {
+    return new Map<number, string>();
+  }
+
+  const placeholders = encounterIds.map(() => '?').join(', ');
+  const rows = await query<Array<{ encounter_id: number; full_name: string }>>(
+    `SELECT cel.encounter_id, cp.full_name
+     FROM child_encounter_links cel
+     JOIN child_profiles cp ON cp.id = cel.child_id
+     WHERE cel.encounter_id IN (${placeholders})`,
+    encounterIds,
+  ).catch(() => []);
+
+  return new Map(rows.map((row) => [row.encounter_id, row.full_name]));
+}
+
+export async function getLatestLinkedEncountersForProfiles(profileIds: number[]) {
+  if (profileIds.length === 0) {
+    return new Map<
+      number,
+      { encounterId: number; riskLevel: string | null; startedAt: Date }
+    >();
+  }
+
+  const placeholders = profileIds.map(() => '?').join(', ');
+  const rows = await query<
+    Array<{
+      child_id: number;
+      encounter_id: number;
+      started_at: Date;
+      risk_level: string | null;
+    }>
+  >(
+    `SELECT cel.child_id, e.id AS encounter_id, e.started_at, rs.risk_level
+     FROM child_encounter_links cel
+     JOIN encounters e ON e.id = cel.encounter_id
+     LEFT JOIN risk_scores rs ON rs.encounter_id = e.id
+     WHERE cel.child_id IN (${placeholders})
+     ORDER BY e.started_at DESC`,
+    profileIds,
+  ).catch(() => []);
+
+  const map = new Map<
+    number,
+    { encounterId: number; riskLevel: string | null; startedAt: Date }
+  >();
+  for (const row of rows) {
+    if (!map.has(row.child_id)) {
+      map.set(row.child_id, {
+        encounterId: row.encounter_id,
+        riskLevel: row.risk_level,
+        startedAt: row.started_at,
+      });
+    }
+  }
+  return map;
+}
+
+export async function getUserFullName(userId: number) {
+  const rows = await query<{ full_name: string }[]>(
+    `SELECT full_name FROM users WHERE id = :userId LIMIT 1`,
+    { userId },
+  );
+  return rows[0]?.full_name || null;
+}
+
+export function resolveProfileChildIdentity(
+  profile: { full_name: string; patient_user_id?: number | null },
+  guardians: GuardianRow[],
+  motherUserName?: string | null,
+): ChildIdentity {
+  const motherName =
+    guardianNameByRelationships(guardians, ['mother']) || motherUserName || null;
+  const fatherName = guardianNameByRelationships(guardians, ['father']);
+  const childName = isPlaceholderChildName(profile.full_name) ? null : profile.full_name;
+
+  return {
+    childName,
+    motherName,
+    fatherName,
+    nameConfirmed: Boolean(childName),
+  };
+}
+
+export function resolveEncounterChildIdentity(
+  encounter: ChildEncounterCaseRow,
+  guardians: GuardianRow[],
+  linkedProfile?: { full_name: string } | null,
+): ChildIdentity {
+  const symptoms = parseSymptoms(encounter.symptoms_json);
+  const motherName = encounter.patient_name;
+  const fatherName = guardianNameByRelationships(guardians, ['father', 'spouse']);
+  const childName =
+    (linkedProfile?.full_name && !isPlaceholderChildName(linkedProfile.full_name)
+      ? linkedProfile.full_name
+      : null) || childNameFromSymptoms(symptoms);
+
+  return {
+    childName,
+    motherName,
+    fatherName,
+    nameConfirmed: Boolean(childName),
+  };
 }
 
 function cleanInput(input: Record<string, unknown>) {
@@ -113,9 +267,19 @@ export async function listChildProfiles() {
             cp.profile_confirmed_at,
             f.name AS facility_name,
             GROUP_CONCAT(DISTINCT cg.full_name) AS guardian_names,
+            COALESCE(
+              NULLIF(
+                GROUP_CONCAT(
+                  DISTINCT CASE WHEN cgl.relationship = 'mother' THEN cg.full_name END
+                ),
+                ''
+              ),
+              MAX(pu.full_name)
+            ) AS mother_name,
             GROUP_CONCAT(DISTINCT crf.flag_label) AS active_risk_flags
      FROM child_profiles cp
      LEFT JOIN facilities f ON f.id = cp.facility_id
+     LEFT JOIN users pu ON pu.id = cp.patient_user_id
      LEFT JOIN child_guardian_links cgl ON cgl.child_id = cp.id
      LEFT JOIN child_guardians cg ON cg.id = cgl.guardian_id
      LEFT JOIN child_risk_flags crf ON crf.child_id = cp.id AND crf.status = 'active'
@@ -365,7 +529,7 @@ export async function ensureChildProfileForEncounter(
   }
 
   const childId = await createChildProfile({
-    patient_user_id: null,
+    patient_user_id: encounter.patient_user_id,
     facility_id: encounter.facility_id,
     full_name: `${encounter.patient_name}'s child`,
     date_of_birth: estimatedDobFromSymptoms(encounter.symptoms_json),
@@ -419,7 +583,7 @@ export async function ensureChildProfileForEncounter(
 
 export async function getGuardiansForPatientUser(patientUserId: number) {
   return query<GuardianRow[]>(
-    `SELECT u.id, u.full_name, u.phone, pl.relationship, 0 AS is_primary
+    `SELECT u.id, u.full_name, u.phone, u.email, pl.relationship, 0 AS is_primary
      FROM patient_links pl
      JOIN users u ON u.id = pl.linked_user_id
      WHERE pl.patient_user_id = :patientUserId
@@ -427,6 +591,48 @@ export async function getGuardiansForPatientUser(patientUserId: number) {
      ORDER BY u.full_name`,
     { patientUserId },
   );
+}
+
+export async function getGuardiansForChildEncounter(patientUserId: number) {
+  const [patientRows, linkedGuardians] = await Promise.all([
+    query<Array<{ id: number; full_name: string; phone: string | null; email: string | null }>>(
+      `SELECT id, full_name, phone, email
+       FROM users
+       WHERE id = :patientUserId
+       LIMIT 1`,
+      { patientUserId },
+    ),
+    getGuardiansForPatientUser(patientUserId),
+  ]);
+
+  const patient = patientRows[0];
+  if (!patient) {
+    return linkedGuardians;
+  }
+
+  const guardians: GuardianRow[] = [
+    {
+      id: patient.id,
+      full_name: patient.full_name,
+      phone: patient.phone,
+      email: patient.email,
+      relationship: 'mother',
+      is_primary: 1,
+    },
+  ];
+
+  const father = linkedGuardians.find((guardian) =>
+    ['father', 'spouse'].includes(String(guardian.relationship || '').toLowerCase()),
+  );
+  if (father && father.id !== patient.id) {
+    guardians.push({
+      ...father,
+      relationship: 'father',
+      is_primary: 0,
+    });
+  }
+
+  return guardians;
 }
 
 export async function getGuardiansForChildProfile(childId: number) {

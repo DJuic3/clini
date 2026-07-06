@@ -22,7 +22,8 @@ import { getNotificationSummary } from '@/lib/admin-suite';
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [user, setUser] = useState<AuthUser | null>(() => getStoredUser());
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [sessionReady, setSessionReady] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
@@ -30,9 +31,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     let cancelled = false;
 
     async function verifySession() {
+      const storedUser = getStoredUser();
+      if (storedUser) {
+        setUser(storedUser);
+      }
+
       const token = getToken();
       if (!token) {
         clearSession();
+        setSessionReady(true);
         router.replace('/');
         return;
       }
@@ -47,7 +54,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         if (cancelled) return;
 
         clearSession();
+        setUser(null);
         router.replace('/');
+      } finally {
+        if (!cancelled) {
+          setSessionReady(true);
+        }
       }
     }
 
@@ -86,7 +98,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     router.replace('/');
   }
 
-  if (!user) {
+  if (!sessionReady || !user) {
     return (
       <div className="app-loading">
         <p className="muted">Loading session…</p>

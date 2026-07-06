@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { authenticate, requirePermissions } from '../middleware/auth';
+import { resolveChildDisplayName } from '@clini_voice_ai/shared';
+import { authenticate, requireAnyPermissions, requirePermissions } from '../middleware/auth';
 import {
   createChildAlertRecord,
   createChildProfile,
@@ -12,13 +13,21 @@ import {
   getChildEncounterCaseById,
   getChildProfileById,
   getChildProfileRelatedRecords,
+  getGuardiansForChildEncounter,
   getGuardiansForChildProfile,
   getGuardiansForPatientUser,
+  getLinkedChildProfileForEncounter,
+  getLinkedChildNamesForEncounters,
+  getLatestLinkedEncountersForProfiles,
+  getUserFullName,
   getUserHealthRecords,
   ensureChildProfileForEncounter,
   listChildEncounterCases,
   listChildProfiles,
   parseSymptoms,
+  childNameFromSymptoms,
+  resolveEncounterChildIdentity,
+  resolveProfileChildIdentity,
   summarizeSymptoms,
   updateChildAlertRecord,
   updateChildProfile,
@@ -59,52 +68,89 @@ const childProfileSchema = z.object({
 
 const looseRecordSchema = z.record(z.unknown());
 
-router.get('/profiles', requirePermissions('user:manage'), async (_req, res) => {
+router.get('/profiles', requireAnyPermissions('user:manage', 'patient:create'), async (_req, res) => {
   const [profiles, childEncounterCases] = await Promise.all([
     listChildProfiles(),
     listChildEncounterCases(),
   ]);
+  const linkedChildNames = await getLinkedChildNamesForEncounters(
+    childEncounterCases.map((record) => record.id),
+  );
+  const linkedEncounterIds = new Set(linkedChildNames.keys());
+  const linkedEncountersByProfile = await getLatestLinkedEncountersForProfiles(
+    profiles.map((child) => child.id),
+  );
 
   return res.json({
     children: [
-      ...profiles.map((child) => ({
-        id: `profile-${child.id}`,
-        numericId: child.id,
-        sourceType: 'profile',
-        displayName: child.full_name,
-        systemChildId: child.system_child_id,
-        sex: child.sex,
-        dateOfBirth: child.date_of_birth,
-        ageYears: null,
-        facilityName: child.facility_name,
-        guardianNames: child.guardian_names,
-        activeRiskFlags: child.active_risk_flags,
-        latestEncounterAt: null,
-        riskLevel: null,
-        symptomSummary: null,
-      })),
-      ...childEncounterCases.map((record) => ({
-        id: `encounter-${record.id}`,
-        numericId: record.id,
-        sourceType: 'encounter',
-        displayName: `${record.patient_name}'s child case`,
-        systemChildId: `encounter-${record.id}`,
-        sex: null,
-        dateOfBirth: null,
-        ageYears: parseSymptoms(record.symptoms_json).ageYears,
-        facilityName: record.facility_name,
-        guardianNames: record.patient_name,
-        activeRiskFlags:
-          record.risk_level === 'high' ? 'Latest child encounter high risk' : null,
-        latestEncounterAt: record.started_at,
-        riskLevel: record.risk_level,
-        symptomSummary: summarizeSymptoms(record.symptoms_json),
-      })),
+      ...profiles.map((child) => {
+        const childName =
+          resolveChildDisplayName(child.full_name, {
+            confirmedName: child.profile_confirmed_at ? child.full_name : null,
+            pendingFallback: '',
+          }) || null;
+        const linkedEncounter = linkedEncountersByProfile.get(child.id);
+        const linkedRisk = linkedEncounter?.riskLevel || null;
+        return {
+          id: `profile-${child.id}`,
+          numericId: child.id,
+          sourceType: 'profile',
+          fullName: child.full_name,
+          childName,
+          displayName: childName || 'Name pending',
+          nameConfirmed: Boolean(child.profile_confirmed_at),
+          systemChildId: child.system_child_id,
+          sex: child.sex,
+          dateOfBirth: child.date_of_birth,
+          ageYears: null,
+          facilityName: child.facility_name,
+          guardianNames: child.guardian_names,
+          motherName: child.mother_name,
+          activeRiskFlags:
+            child.active_risk_flags ||
+            (linkedRisk === 'high' ? 'Latest child encounter high risk' : null),
+          latestEncounterAt: linkedEncounter?.startedAt || null,
+          riskLevel: linkedRisk,
+          symptomSummary: null,
+        };
+      }),
+      ...childEncounterCases
+        .filter((record) => !linkedEncounterIds.has(record.id))
+        .map((record) => {
+        const symptoms = parseSymptoms(record.symptoms_json);
+        const linkedName = linkedChildNames.get(record.id);
+        const symptomName = childNameFromSymptoms(symptoms);
+        const childName =
+          resolveChildDisplayName(linkedName || symptomName, {
+            pendingFallback: '',
+          }) || null;
+        return {
+          id: `encounter-${record.id}`,
+          numericId: record.id,
+          sourceType: 'encounter',
+          fullName: linkedName || symptomName || null,
+          childName,
+          displayName: childName || 'Name pending',
+          nameConfirmed: Boolean(childName),
+          systemChildId: `encounter-${record.id}`,
+          sex: null,
+          dateOfBirth: null,
+          ageYears: symptoms.ageYears,
+          facilityName: record.facility_name,
+          guardianNames: record.patient_name,
+          motherName: record.patient_name,
+          activeRiskFlags:
+            record.risk_level === 'high' ? 'Latest child encounter high risk' : null,
+          latestEncounterAt: record.started_at,
+          riskLevel: record.risk_level,
+          symptomSummary: summarizeSymptoms(record.symptoms_json),
+        };
+      }),
     ],
   });
 });
 
-router.post('/profiles', requirePermissions('user:manage'), async (req, res) => {
+router.post('/profiles', requireAnyPermissions('user:manage', 'patient:create'), async (req, res) => {
   const parsed = childProfileSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.flatten() });
@@ -134,7 +180,7 @@ router.post('/profiles', requirePermissions('user:manage'), async (req, res) => 
   return res.status(201).json({ childId });
 });
 
-router.patch('/profiles/:childId', requirePermissions('user:manage'), async (req, res) => {
+router.patch('/profiles/:childId', requireAnyPermissions('user:manage', 'patient:create'), async (req, res) => {
   const parsed = childProfileSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.flatten() });
@@ -162,7 +208,7 @@ router.patch('/profiles/:childId', requirePermissions('user:manage'), async (req
 
 router.post(
   '/profiles/:childId/confirm',
-  requirePermissions('user:manage'),
+  requireAnyPermissions('user:manage', 'patient:create'),
   async (req, res) => {
     const childId = Number(req.params.childId);
     const ok = await confirmChildProfile(childId, req.user!.id);
@@ -183,7 +229,7 @@ router.post(
 
 router.put(
   '/profiles/:childId/birth-history',
-  requirePermissions('user:manage'),
+  requireAnyPermissions('user:manage', 'patient:create'),
   async (req, res) => {
     const parsed = looseRecordSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -207,7 +253,7 @@ router.put(
 
 router.post(
   '/profiles/:childId/guardians',
-  requirePermissions('user:manage'),
+  requireAnyPermissions('user:manage', 'patient:create'),
   async (req, res) => {
     const parsed = looseRecordSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -231,7 +277,7 @@ router.post(
 
 router.patch(
   '/profiles/:childId/guardians/:recordId',
-  requirePermissions('user:manage'),
+  requireAnyPermissions('user:manage', 'patient:create'),
   async (req, res) => {
     const parsed = looseRecordSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -265,7 +311,7 @@ router.patch(
 
 router.post(
   '/profiles/:childId/alerts/:alertType',
-  requirePermissions('user:manage'),
+  requireAnyPermissions('user:manage', 'patient:create'),
   async (req, res) => {
     const alertType = String(req.params.alertType);
     if (!isChildAlertType(alertType)) {
@@ -299,7 +345,7 @@ router.post(
 
 router.patch(
   '/profiles/:childId/alerts/:alertType/:recordId',
-  requirePermissions('user:manage'),
+  requireAnyPermissions('user:manage', 'patient:create'),
   async (req, res) => {
     const alertType = String(req.params.alertType);
     if (!isChildAlertType(alertType)) {
@@ -333,7 +379,7 @@ router.patch(
 
 router.post(
   '/profiles/:childId/:section',
-  requirePermissions('user:manage'),
+  requireAnyPermissions('user:manage', 'patient:create'),
   async (req, res) => {
     const section = String(req.params.section);
     if (!isChildRecordSection(section)) {
@@ -367,7 +413,7 @@ router.post(
 
 router.patch(
   '/profiles/:childId/:section/:recordId',
-  requirePermissions('user:manage'),
+  requireAnyPermissions('user:manage', 'patient:create'),
   async (req, res) => {
     const section = String(req.params.section);
     if (!isChildRecordSection(section)) {
@@ -404,7 +450,7 @@ router.patch(
   },
 );
 
-router.post('/:id/ensure-profile', requirePermissions('user:manage'), async (req, res) => {
+router.post('/:id/ensure-profile', requireAnyPermissions('user:manage', 'patient:create'), async (req, res) => {
   const childRef = String(req.params.id);
   if (childRef.startsWith('profile-')) {
     return res.json({ childId: Number(childRef.replace('profile-', '')) });
@@ -441,7 +487,7 @@ router.post('/:id/ensure-profile', requirePermissions('user:manage'), async (req
   return res.json({ childId });
 });
 
-router.get('/:id', requirePermissions('user:manage'), async (req, res) => {
+router.get('/:id', requireAnyPermissions('user:manage', 'patient:create'), async (req, res) => {
   const childRef = String(req.params.id);
 
   if (childRef.startsWith('profile-')) {
@@ -456,12 +502,25 @@ router.get('/:id', requirePermissions('user:manage'), async (req, res) => {
       getGuardiansForChildProfile(child.id),
       getChildProfileRelatedRecords(child.id),
     ]);
+    const motherUserName = child.patient_user_id
+      ? await getUserFullName(child.patient_user_id)
+      : null;
+    const identity = resolveProfileChildIdentity(child, guardians, motherUserName);
 
     return res.json({
       child: {
         id: childRef,
         sourceType: 'profile',
-        profile: child,
+        identity,
+        profile: {
+          ...child,
+          full_name: resolveChildDisplayName(child.full_name, {
+            confirmedName: identity.childName,
+          }),
+          mother_name: identity.motherName,
+          father_name: identity.fatherName,
+          patient_user_name: motherUserName,
+        },
         guardians,
         ...relatedRecords,
         visits: relatedRecords.healthRecords,
@@ -477,19 +536,25 @@ router.get('/:id', requirePermissions('user:manage'), async (req, res) => {
       return res.status(404).json({ error: 'Child case not found' });
     }
 
-    const [guardians, visits] = await Promise.all([
-      getGuardiansForPatientUser(encounter.patient_user_id),
+    const [guardians, visits, linkedProfile] = await Promise.all([
+      getGuardiansForChildEncounter(encounter.patient_user_id),
       getUserHealthRecords(encounter.patient_user_id),
+      getLinkedChildProfileForEncounter(encounterId),
     ]);
+    const identity = resolveEncounterChildIdentity(encounter, guardians, linkedProfile);
 
     return res.json({
       child: {
         id: childRef,
         sourceType: 'encounter',
+        identity,
+        linkedProfileId: linkedProfile?.child_id ?? null,
         profile: {
           id: encounter.patient_user_id,
           system_child_id: childRef,
-          full_name: `${encounter.patient_name}'s child case`,
+          full_name: identity.childName || 'Name pending confirmation',
+          mother_name: identity.motherName,
+          father_name: identity.fatherName,
           mother_or_patient_name: encounter.patient_name,
           date_of_birth: null,
           sex: null,

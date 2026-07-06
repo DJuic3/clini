@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { ROLE_CODES, ROLE_LABELS, type RoleCode } from '@clini_voice_ai/shared';
 import AppShell from '@/components/AppShell';
+import { MotherHealthCardPrint } from '@/components/HealthCardPrint';
 import {
   assignAdminUserRole,
   type AdminUser,
@@ -246,35 +247,22 @@ export default function UserDetailPage() {
 
           {user ? (
             <div className="grid" style={{ gap: 16 }}>
-              <section className="print-summary">
-                <h1>{isMother ? 'Mother Profile Summary' : 'User Profile Summary'}</h1>
-                <div className="print-grid">
-                  <div>
-                    <strong>Name</strong>
-                    <p>{user.fullName}</p>
-                  </div>
-                  <div>
-                    <strong>Phone</strong>
-                    <p>{user.phone || '—'}</p>
-                  </div>
-                  <div>
-                    <strong>Email</strong>
-                    <p>{user.email || '—'}</p>
-                  </div>
-                  <div>
-                    <strong>Facility</strong>
-                    <p>{user.facilityName || '—'}</p>
-                  </div>
-                  <div>
-                    <strong>Health records</strong>
-                    <p>{healthRecords.length}</p>
-                  </div>
-                  <div>
-                    <strong>Children</strong>
-                    <p>{children.length}</p>
-                  </div>
-                </div>
-              </section>
+              {isMother ? (
+                <MotherHealthCardPrint
+                  data={{
+                    fullName: user.fullName,
+                    phone: user.phone,
+                    email: user.email,
+                    facilityName: user.facilityName,
+                    languagePref: user.languagePref,
+                    cardId: user.id,
+                    childrenCount: children.length,
+                    healthRecordCount: healthRecords.length,
+                    latestRisk: latestRecord?.riskLevel,
+                    latestVisitDate: latestRecord?.startedAt,
+                  }}
+                />
+              ) : null}
               <div className="grid grid-4">
                 <div className="stat">
                   <h3>Status</h3>

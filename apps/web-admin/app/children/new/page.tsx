@@ -6,11 +6,19 @@ import { useEffect, useMemo, useState } from 'react';
 import AppShell from '@/components/AppShell';
 import { ChildRecordForm } from '@/components/ChildRecordForm';
 import {
+  ChildProfileVoiceAssist,
+  type ChildVoiceCapture,
+} from '@/components/ChildProfileVoiceAssist';
+import {
   childProfileFields,
   createChildProfile,
   createChildSectionRecord,
+  facilityFormField,
   payloadFromForm,
 } from '@/lib/child-records';
+import { listFacilityOptions } from '@/lib/user-admin';
+
+type InputMode = 'form' | 'voice' | 'mixed';
 
 export default function NewChildProfilePage() {
   const router = useRouter();
@@ -25,9 +33,23 @@ export default function NewChildProfilePage() {
     id: string;
     name: string;
   } | null>(null);
+  const [facilities, setFacilities] = useState<Array<{ id: number; name: string }>>([]);
   const [saving, setSaving] = useState(false);
+  const [inputMode, setInputMode] = useState<InputMode>('form');
+  const [entryMode, setEntryMode] = useState<'form' | 'voice-wizard'>('form');
+  const [voiceReviewPending, setVoiceReviewPending] = useState(false);
+  const [formTouched, setFormTouched] = useState(false);
 
-  const fields = useMemo(() => childProfileFields, []);
+  const fields = useMemo(
+    () => [...childProfileFields, facilityFormField(facilities)],
+    [facilities],
+  );
+
+  useEffect(() => {
+    listFacilityOptions()
+      .then(setFacilities)
+      .catch(() => setFacilities([]));
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -43,6 +65,24 @@ export default function NewChildProfilePage() {
     }));
   }, []);
 
+  function handleFieldChange(name: string, value: string | boolean) {
+    setFormTouched(true);
+    if (inputMode === 'voice') {
+      setInputMode('mixed');
+    }
+    setValues((current) => ({ ...current, [name]: value }));
+  }
+
+  function applyVoiceCapture(captured: ChildVoiceCapture) {
+    setValues((current) => ({
+      ...current,
+      ...captured,
+    }));
+    setVoiceReviewPending(true);
+    setEntryMode('form');
+    setInputMode(formTouched || inputMode === 'mixed' ? 'mixed' : 'voice');
+  }
+
   async function submit() {
     setSaving(true);
     setError('');
@@ -50,7 +90,24 @@ export default function NewChildProfilePage() {
       const params = new URLSearchParams(window.location.search);
       const motherUserId = params.get('motherUserId');
       const motherName = params.get('motherName') || 'Mother / guardian';
-      const childId = await createChildProfile(payloadFromForm(values, fields));
+      const payload = payloadFromForm(values, fields);
+      const existingNotes = String(values.notes || '').trim();
+      if (inputMode !== 'form') {
+        const voiceNote = `[Profile captured with ${inputMode} input — confirm details before saving.]`;
+        payload.notes = existingNotes
+          ? `${voiceNote} ${existingNotes}`
+          : voiceNote;
+      }
+      const childId = await createChildProfile({
+        ...payload,
+        patient_user_id: values.patient_user_id
+          ? Number(values.patient_user_id)
+          : null,
+        facility_id:
+          payload.facility_id === null || payload.facility_id === undefined
+            ? null
+            : Number(payload.facility_id),
+      });
       if (motherUserId) {
         await createChildSectionRecord(childId, 'guardians', {
           linked_user_id: Number(motherUserId),
@@ -102,16 +159,64 @@ export default function NewChildProfilePage() {
         </div>
 
         <div className="card">
+          <div className="input-mode-bar">
+            <div>
+              <p className="label">How to enter details</p>
+              <p className="muted">
+                Use the form, or say <strong>Hey Bravo Ai</strong> /{' '}
+                <strong>Hie Bravo Ai</strong>, then <strong>next</strong> to
+                move through voice assist.
+              </p>
+            </div>
+            <div className="input-mode-actions">
+              <button
+                className={`btn ${entryMode === 'form' ? '' : 'secondary'}`}
+                type="button"
+                onClick={() => setEntryMode('form')}
+              >
+                Form
+              </button>
+              <button
+                className={`btn ${entryMode === 'voice-wizard' ? '' : 'secondary'}`}
+                type="button"
+                onClick={() => {
+                  setEntryMode('voice-wizard');
+                  setVoiceReviewPending(false);
+                }}
+              >
+                Voice assist
+              </button>
+            </div>
+          </div>
+
+          {voiceReviewPending ? (
+            <div className="clinical-confirmation voice-review-banner">
+              <strong>Review voice-captured details</strong>
+              <p className="muted">
+                Check name spelling, date of birth, and sex below before
+                creating the profile.
+              </p>
+            </div>
+          ) : null}
+
           {error ? <p className="error">{error}</p> : null}
-          <ChildRecordForm
-            fields={fields}
-            values={values}
-            saving={saving}
-            submitLabel="Create child profile"
-            onChange={(name, value) => setValues((current) => ({ ...current, [name]: value }))}
-            onSubmit={submit}
-            onCancel={() => router.push('/children')}
-          />
+
+          {entryMode === 'voice-wizard' ? (
+            <ChildProfileVoiceAssist
+              onApply={applyVoiceCapture}
+              onCancel={() => setEntryMode('form')}
+            />
+          ) : (
+            <ChildRecordForm
+              fields={fields}
+              values={values}
+              saving={saving}
+              submitLabel="Create child profile"
+              onChange={handleFieldChange}
+              onSubmit={submit}
+              onCancel={() => router.push('/children')}
+            />
+          )}
         </div>
       </div>
     </AppShell>

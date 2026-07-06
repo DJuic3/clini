@@ -47,9 +47,9 @@ ON DUPLICATE KEY UPDATE name = VALUES(name);
 INSERT IGNORE INTO role_permissions (role_id, permission_id) VALUES
 (1,1),(1,2),(1,3),(1,7),(1,8),(1,12),(1,14),(1,17);
 
--- caregiver: 1,2,3,4,7,9,12,14,17
+-- caregiver: 1,2,3,4,7,8,9,12,14,17 (+ patient:create via migration 010)
 INSERT IGNORE INTO role_permissions (role_id, permission_id) VALUES
-(2,1),(2,2),(2,3),(2,4),(2,7),(2,9),(2,12),(2,14),(2,17);
+(2,1),(2,2),(2,3),(2,4),(2,7),(2,8),(2,9),(2,12),(2,14),(2,17);
 
 -- employee_staff: 1,2,3,5,7,8,10,12,14,17,22,26
 INSERT IGNORE INTO role_permissions (role_id, permission_id) VALUES

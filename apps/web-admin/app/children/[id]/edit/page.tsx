@@ -7,12 +7,15 @@ import AppShell from '@/components/AppShell';
 import { ChildRecordForm } from '@/components/ChildRecordForm';
 import {
   childProfileFields,
+  ensureChildProfile,
+  facilityFormField,
   getChildDetail,
   normalizeInitialValue,
   numericChildId,
   payloadFromForm,
   updateChildProfile,
 } from '@/lib/child-records';
+import { listFacilityOptions } from '@/lib/user-admin';
 
 export default function EditChildProfilePage() {
   const params = useParams<{ id: string }>();
@@ -20,19 +23,72 @@ export default function EditChildProfilePage() {
   const childRef = params.id;
   const childId = numericChildId(childRef);
   const [values, setValues] = useState<Record<string, string | boolean>>({});
+  const [linkedMother, setLinkedMother] = useState<{
+    id: number;
+    name: string;
+  } | null>(null);
+  const [facilities, setFacilities] = useState<Array<{ id: number; name: string }>>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const fields = useMemo(() => childProfileFields, []);
+  const fields = useMemo(
+    () => [...childProfileFields, facilityFormField(facilities)],
+    [facilities],
+  );
 
   useEffect(() => {
+    listFacilityOptions()
+      .then(setFacilities)
+      .catch(() => setFacilities([]));
+  }, []);
+
+  useEffect(() => {
+    if (!childRef.startsWith('encounter-')) {
+      return;
+    }
+
+    setLoading(true);
+    ensureChildProfile(childRef)
+      .then((profileId) => {
+        router.replace(`/children/profile-${profileId}/edit`);
+      })
+      .catch((err) => {
+        setError(
+          err instanceof Error ? err.message : 'Failed to prepare child profile',
+        );
+        setLoading(false);
+      });
+  }, [childRef, router]);
+
+  useEffect(() => {
+    if (!childRef.startsWith('profile-')) {
+      return;
+    }
+
     setLoading(true);
     getChildDetail(childRef)
       .then((child) => {
         const nextValues: Record<string, string | boolean> = {};
         fields.forEach((field) => {
-          nextValues[field.name] = normalizeInitialValue(child.profile[field.name]);
+          const value = child.profile[field.name];
+          if (field.name === 'full_name' && child.identity?.childName) {
+            nextValues[field.name] = normalizeInitialValue(child.identity.childName);
+            return;
+          }
+          nextValues[field.name] = normalizeInitialValue(value);
         });
+        const patientUserId = child.profile.patient_user_id;
+        if (patientUserId) {
+          const motherName =
+            child.identity?.motherName ||
+            String(child.profile.mother_name || child.profile.patient_user_name || 'Linked mother');
+          setLinkedMother({
+            id: Number(patientUserId),
+            name: motherName,
+          });
+        } else {
+          setLinkedMother(null);
+        }
         setValues(nextValues);
       })
       .catch((err) =>
@@ -42,6 +98,10 @@ export default function EditChildProfilePage() {
   }, [childRef, fields]);
 
   async function submit() {
+    if (!childRef.startsWith('profile-')) {
+      return;
+    }
+
     setSaving(true);
     setError('');
     try {
@@ -69,17 +129,28 @@ export default function EditChildProfilePage() {
           {error ? <p className="error">{error}</p> : null}
           {loading ? <p className="muted">Loading child profile…</p> : null}
           {!loading ? (
-            <ChildRecordForm
-              fields={fields}
-              values={values}
-              saving={saving}
-              submitLabel="Save profile"
-              onChange={(name, value) =>
-                setValues((current) => ({ ...current, [name]: value }))
-              }
-              onSubmit={submit}
-              onCancel={() => router.push(`/children/${childRef}`)}
-            />
+            <>
+              {linkedMother ? (
+                <div className="stat" style={{ marginBottom: 20 }}>
+                  <h3>Linked mother</h3>
+                  <p style={{ fontSize: '1rem' }}>{linkedMother.name}</p>
+                  <Link className="btn secondary" href={`/users/${linkedMother.id}`}>
+                    View mother profile
+                  </Link>
+                </div>
+              ) : null}
+              <ChildRecordForm
+                fields={fields}
+                values={values}
+                saving={saving}
+                submitLabel="Save profile"
+                onChange={(name, value) =>
+                  setValues((current) => ({ ...current, [name]: value }))
+                }
+                onSubmit={submit}
+                onCancel={() => router.push(`/children/${childRef}`)}
+              />
+            </>
           ) : null}
         </div>
       </div>

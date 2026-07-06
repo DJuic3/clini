@@ -2,6 +2,11 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, requirePermissions } from '../middleware/auth';
 import {
+  getEncounterById,
+  listEncounterReferralOptions,
+  userCanAccessEncounter,
+} from '../services/encounterService';
+import {
   createManualReferral,
   getReferralById,
   listReferrals,
@@ -24,6 +29,27 @@ router.get('/', requirePermissions('referral:create'), async (req, res) => {
   return res.json({ referrals });
 });
 
+router.get('/encounter-options', requirePermissions('referral:create'), async (req, res) => {
+  const encounters = await listEncounterReferralOptions({
+    id: req.user!.id,
+    facilityId: req.user!.facilityId,
+    permissions: req.user!.permissions,
+  });
+
+  return res.json({
+    encounters: encounters.map((encounter) => ({
+      id: encounter.id,
+      patientName: encounter.patient_name,
+      encounterType: encounter.encounter_type,
+      status: encounter.status,
+      startedAt: encounter.started_at,
+      riskLevel: encounter.risk_level,
+      recommendedAction: encounter.recommended_action,
+      facilityName: encounter.facility_name,
+    })),
+  });
+});
+
 router.get('/:id', requirePermissions('referral:create'), async (req, res) => {
   const referral = await getReferralById(Number(req.params.id));
   if (!referral) {
@@ -42,6 +68,23 @@ router.post('/', requirePermissions('referral:create'), async (req, res) => {
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.flatten() });
+  }
+
+  const encounter = await getEncounterById(parsed.data.encounterId);
+  if (!encounter) {
+    return res.status(404).json({ error: 'Encounter not found' });
+  }
+
+  const allowed = await userCanAccessEncounter(
+    {
+      id: req.user!.id,
+      facilityId: req.user!.facilityId,
+      permissions: req.user!.permissions,
+    },
+    encounter,
+  );
+  if (!allowed) {
+    return res.status(403).json({ error: 'Insufficient permissions' });
   }
 
   const id = await createManualReferral({

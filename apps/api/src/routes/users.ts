@@ -1,10 +1,10 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { z } from 'zod';
 import { isRoleCode } from '@clini_voice_ai/shared';
 import { pool } from '../config/db';
-import { authenticate, requirePermissions } from '../middleware/auth';
+import { authenticate, requireAnyPermissions, requirePermissions } from '../middleware/auth';
 import {
   assignRole,
   createPatientLabResult,
@@ -31,16 +31,42 @@ import { buildResetUrl, deliverPasswordReset } from '../services/resetDeliverySe
 const router = Router();
 const DEFAULT_INITIAL_PASSWORD = 'password';
 
+function hasUserManage(req: Request) {
+  return req.user!.permissions.includes('user:manage');
+}
+
+function isMotherAccount(roles: string | null | undefined) {
+  return roles?.split(',').includes('mother') ?? false;
+}
+
+async function assertMotherAccess(req: Request, res: Response, userId: number) {
+  if (hasUserManage(req)) {
+    return true;
+  }
+
+  const user = await getUserForAdmin(userId);
+  if (!user || !isMotherAccount(user.roles)) {
+    res.status(403).json({ error: 'You can only access mother profiles' });
+    return false;
+  }
+
+  return true;
+}
+
 function hashToken(token: string) {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
 router.use(authenticate);
 
-router.get('/', requirePermissions('user:manage'), async (_req, res) => {
+router.get('/', requireAnyPermissions('user:manage', 'patient:create'), async (req, res) => {
   const users = await listUsers();
+  const visibleUsers = hasUserManage(req)
+    ? users
+    : users.filter((user) => isMotherAccount(user.roles));
+
   return res.json({
-    users: users.map((u) => ({
+    users: visibleUsers.map((u) => ({
       id: u.id,
       fullName: u.full_name,
       phone: u.phone,
@@ -54,8 +80,12 @@ router.get('/', requirePermissions('user:manage'), async (_req, res) => {
   });
 });
 
-router.get('/:id', requirePermissions('user:manage'), async (req, res) => {
+router.get('/:id', requireAnyPermissions('user:manage', 'patient:create'), async (req, res) => {
   const userId = Number(req.params.id);
+  if (!(await assertMotherAccess(req, res, userId))) {
+    return;
+  }
+
   const user = await getUserForAdmin(userId);
 
   if (!user) {
@@ -79,8 +109,15 @@ router.get('/:id', requirePermissions('user:manage'), async (req, res) => {
   });
 });
 
-router.get('/:id/health-summary', requirePermissions('user:manage'), async (req, res) => {
+router.get(
+  '/:id/health-summary',
+  requireAnyPermissions('user:manage', 'patient:create'),
+  async (req, res) => {
   const userId = Number(req.params.id);
+  if (!(await assertMotherAccess(req, res, userId))) {
+    return;
+  }
+
   const user = await getUserForAdmin(userId);
 
   if (!user) {
@@ -146,7 +183,8 @@ router.get('/:id/health-summary', requirePermissions('user:manage'), async (req,
       physicalFindings,
     },
   });
-});
+  },
+);
 
 router.post('/:id/lab-results', requirePermissions('user:manage'), async (req, res) => {
   const schema = z.record(z.unknown());
@@ -204,7 +242,7 @@ router.post(
   },
 );
 
-router.post('/', requirePermissions('user:manage'), async (req, res) => {
+router.post('/', requireAnyPermissions('user:manage', 'patient:create'), async (req, res) => {
   const schema = z.object({
     fullName: z.string().min(2),
     phone: z.string().optional(),
@@ -223,16 +261,35 @@ router.post('/', requirePermissions('user:manage'), async (req, res) => {
     return res.status(400).json({ error: 'Invalid role' });
   }
 
+  if (!hasUserManage(req) && parsed.data.roleCode !== 'mother') {
+    return res.status(403).json({
+      error: 'Caregivers can only create mother profiles',
+    });
+  }
+
   const created = await createUser({
     fullName: parsed.data.fullName,
     phone: parsed.data.phone,
     email: parsed.data.email,
     passwordHash: await bcrypt.hash(DEFAULT_INITIAL_PASSWORD, 10),
-    facilityId: parsed.data.facilityId,
+    facilityId: parsed.data.facilityId ?? req.user!.facilityId ?? undefined,
     roleCode: parsed.data.roleCode,
     languagePref: parsed.data.languagePref,
     mustChangePassword: true,
   });
+
+  if (
+    created &&
+    parsed.data.roleCode === 'mother' &&
+    req.user!.permissions.includes('patient:create') &&
+    !hasUserManage(req)
+  ) {
+    await pool.query(
+      `INSERT IGNORE INTO patient_links (patient_user_id, linked_user_id, relationship, status)
+       VALUES (?, ?, 'caregiver', 'active')`,
+      [created.id, req.user!.id],
+    );
+  }
 
   await writeAudit({
     userId: req.user!.id,

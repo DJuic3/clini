@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { Router } from 'express';
 import { z } from 'zod';
-import { authenticate, requirePermissions } from '../middleware/auth';
+import { authenticate, requireAnyPermissions, requirePermissions } from '../middleware/auth';
 import { writeAudit } from '../utils/audit';
 
 const router = Router();
@@ -31,7 +31,10 @@ function readJsonl(filePath: string) {
     .filter(Boolean) as Record<string, unknown>[];
 }
 
-router.get('/datasets', requirePermissions('protocol:read'), async (_req, res) => {
+router.get(
+  '/datasets',
+  requireAnyPermissions('patient:read_facility', 'user:manage'),
+  async (_req, res) => {
   const dir = qaDir();
   const files = fs.existsSync(dir)
     ? fs.readdirSync(dir).filter((file) => file.endsWith('.jsonl'))
@@ -49,7 +52,10 @@ router.get('/datasets', requirePermissions('protocol:read'), async (_req, res) =
   return res.json({ datasets });
 });
 
-router.get('/records', requirePermissions('protocol:read'), async (req, res) => {
+router.get(
+  '/records',
+  requireAnyPermissions('patient:read_facility', 'user:manage'),
+  async (req, res) => {
   const dir = qaDir();
   const q = String(req.query.q || '').toLowerCase();
   const fileFilter = String(req.query.file || '');

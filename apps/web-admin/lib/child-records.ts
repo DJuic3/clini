@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api';
+import { resolveChildDisplayName } from '@clini_voice_ai/shared';
 import type { ChildDetail } from '@/lib/user-admin';
 
 export type ChildRecordSection =
@@ -22,13 +23,17 @@ export interface ChildProfileSummary {
   id: string;
   numericId: number;
   sourceType: 'profile' | 'encounter';
+  fullName?: string | null;
+  childName: string | null;
   displayName: string;
+  nameConfirmed?: boolean;
   systemChildId: string;
   sex: 'male' | 'female' | null;
   dateOfBirth: string | null;
   ageYears: unknown;
   facilityName: string | null;
   guardianNames: string | null;
+  motherName?: string | null;
   activeRiskFlags: string | null;
   latestEncounterAt: string | null;
   riskLevel: string | null;
@@ -70,8 +75,6 @@ export const childProfileFields: FieldConfig[] = [
       { value: 'female', label: 'Female' },
     ],
   },
-  { name: 'patient_user_id', label: 'Linked patient user ID', type: 'number' },
-  { name: 'facility_id', label: 'Facility ID', type: 'number' },
   {
     name: 'birth_weight_kg',
     label: 'Birth weight (kg)',
@@ -102,6 +105,88 @@ export const childProfileFields: FieldConfig[] = [
   { name: 'current_location', label: 'Current location' },
   { name: 'notes', label: 'Notes', type: 'textarea' },
 ];
+
+const PROFILE_DISPLAY_HIDDEN_KEYS = new Set([
+  'id',
+  'patient_user_id',
+  'facility_id',
+  'mother_name',
+  'father_name',
+  'mother_or_patient_name',
+  'facility_name',
+]);
+
+export function facilityFormField(
+  facilities: Array<{ id: number; name: string }>,
+): FieldConfig {
+  return {
+    name: 'facility_id',
+    label: 'Facility',
+    type: 'select',
+    options: [
+      { value: '', label: 'Not set' },
+      ...facilities.map((facility) => ({
+        value: String(facility.id),
+        label: facility.name,
+      })),
+    ],
+  };
+}
+
+export function formatChildProfileForDisplay(
+  profile: Record<string, unknown>,
+  identity?: {
+    childName?: string | null;
+    motherName?: string | null;
+    fatherName?: string | null;
+  },
+): Array<{ label: string; value: unknown }> {
+  const entries: Array<{ label: string; value: unknown }> = [];
+  const linkedMother =
+    identity?.motherName ||
+    profile.mother_name ||
+    profile.mother_or_patient_name ||
+    profile.patient_user_name;
+  const father = identity?.fatherName || profile.father_name;
+
+  if (linkedMother || profile.patient_user_id) {
+    entries.push({
+      label: 'Linked mother',
+      value: linkedMother || '—',
+    });
+  }
+
+  if (father) {
+    entries.push({
+      label: 'Father',
+      value: father,
+    });
+  }
+
+  if (profile.facility_name || profile.facility_id) {
+    entries.push({
+      label: 'Facility',
+      value: profile.facility_name || '—',
+    });
+  }
+
+  for (const [key, value] of Object.entries(profile)) {
+    if (PROFILE_DISPLAY_HIDDEN_KEYS.has(key)) continue;
+    if (key === 'full_name') {
+      entries.push({
+        label: 'Child name',
+        value: resolveChildDisplayName(String(value || ''), {
+          confirmedName: identity?.childName,
+          pendingFallback: '—',
+        }),
+      });
+      continue;
+    }
+    entries.push({ label: titleize(key), value });
+  }
+
+  return entries;
+}
 
 export const birthHistoryFields: FieldConfig[] = [
   { name: 'gestational_age_weeks', label: 'Gestational age (weeks)', type: 'number' },
@@ -495,6 +580,19 @@ export function normalizeInitialValue(value: unknown) {
   return text;
 }
 
+function padDatePart(value: number) {
+  return String(value).padStart(2, '0');
+}
+
+export function normalizeDateInput(value: string) {
+  const trimmed = value.trim();
+  const slashMatch = trimmed.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})$/);
+  if (slashMatch) {
+    return `${slashMatch[1]}-${padDatePart(Number(slashMatch[2]))}-${padDatePart(Number(slashMatch[3]))}`;
+  }
+  return trimmed;
+}
+
 export function payloadFromForm(
   values: Record<string, string | boolean>,
   fields: FieldConfig[],
@@ -510,8 +608,16 @@ export function payloadFromForm(
       payload[field.name] = null;
       return;
     }
+    if (field.name === 'facility_id' || field.name === 'patient_user_id') {
+      payload[field.name] = Number(value);
+      return;
+    }
     if (field.type === 'number') {
       payload[field.name] = Number(value);
+      return;
+    }
+    if (field.name === 'date_of_birth') {
+      payload[field.name] = normalizeDateInput(String(value));
       return;
     }
     if (field.name === 'metadata_json') {

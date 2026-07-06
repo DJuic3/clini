@@ -71,9 +71,18 @@ export interface UserHealthSummary {
   physicalFindings: Array<Record<string, unknown>>;
 }
 
+export interface ChildIdentity {
+  childName: string | null;
+  motherName: string | null;
+  fatherName: string | null;
+  nameConfirmed: boolean;
+}
+
 export interface ChildDetail {
   id: string;
   sourceType: 'profile' | 'encounter';
+  identity?: ChildIdentity;
+  linkedProfileId?: number | null;
   profile: Record<string, unknown>;
   guardians: Array<Record<string, unknown>>;
   birthHistory: Record<string, unknown> | null;

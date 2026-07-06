@@ -2,14 +2,14 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { ResultSetHeader } from 'mysql2';
 import { pool, query } from '../config/db';
-import { authenticate, requirePermissions } from '../middleware/auth';
+import { authenticate, requireAnyPermissions, requirePermissions } from '../middleware/auth';
 import { writeAudit } from '../utils/audit';
 
 const router = Router();
 
 router.use(authenticate);
 
-router.get('/', requirePermissions('facility:manage'), async (_req, res) => {
+router.get('/', requireAnyPermissions('facility:manage', 'patient:create'), async (_req, res) => {
   const facilities = await query(
     `SELECT id, name, code, district, ward, address, created_at
      FROM facilities

@@ -2,8 +2,16 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import { resolveChildDisplayName } from '@clini_voice_ai/shared';
 import AppShell from '@/components/AppShell';
 import { listChildProfiles, type ChildProfileSummary } from '@/lib/child-records';
+
+function childColumnName(child: ChildProfileSummary) {
+  return resolveChildDisplayName(child.fullName, {
+    confirmedName: child.nameConfirmed ? child.fullName : child.childName,
+    pendingFallback: 'Name pending',
+  });
+}
 
 export default function ChildrenPage() {
   const [children, setChildren] = useState<ChildProfileSummary[]>([]);
@@ -25,9 +33,13 @@ export default function ChildrenPage() {
   const filteredChildren = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
     return children.filter((child) => {
+      const name = childColumnName(child).toLowerCase();
       const matchesSearch =
         normalizedSearch.length === 0 ||
+        name.includes(normalizedSearch) ||
+        child.childName?.toLowerCase().includes(normalizedSearch) ||
         child.displayName.toLowerCase().includes(normalizedSearch) ||
+        child.fullName?.toLowerCase().includes(normalizedSearch) ||
         child.systemChildId.toLowerCase().includes(normalizedSearch) ||
         child.guardianNames?.toLowerCase().includes(normalizedSearch) ||
         child.facilityName?.toLowerCase().includes(normalizedSearch) ||
@@ -151,14 +163,10 @@ export default function ChildrenPage() {
                 filteredChildren.map((child) => (
                   <tr key={child.id}>
                     <td>
-                      <Link href={`/children/${child.id}`}>
-                        {child.displayName}
-                      </Link>
-                      <div className="muted">
-                        {child.sourceType === 'profile'
-                          ? child.systemChildId
-                          : 'Child encounter case'}
-                      </div>
+                      <Link href={`/children/${child.id}`}>{childColumnName(child)}</Link>
+                      {child.motherName ? (
+                        <div className="muted">Mother: {child.motherName}</div>
+                      ) : null}
                     </td>
                     <td>
                       <div>

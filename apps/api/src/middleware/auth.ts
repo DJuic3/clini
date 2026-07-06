@@ -36,3 +36,23 @@ export function requirePermissions(...required: PermissionCode[]) {
     return next();
   };
 }
+
+export function requireAnyPermissions(...required: PermissionCode[]) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+
+    const allowed = required.some((permission) =>
+      req.user!.permissions.includes(permission),
+    );
+    if (!allowed) {
+      return res.status(403).json({
+        error: 'Insufficient permissions',
+        missing: required,
+      });
+    }
+
+    return next();
+  };
+}

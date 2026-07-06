@@ -1,10 +1,15 @@
 'use client';
 
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { SymptomPayload } from '@clini_voice_ai/shared';
 import AppShell from '@/components/AppShell';
 import { apiFetch, getStoredUser } from '@/lib/api';
+
+interface EncounterPatientOption {
+  id: number;
+  fullName: string;
+}
 
 const SYMPTOMS: { key: keyof SymptomPayload; label: string }[] = [
   { key: 'severeHeadache', label: 'Severe headache' },
@@ -29,20 +34,20 @@ export default function NewEncounterPage() {
     useState<'maternal' | 'child' | 'general'>('maternal');
   const [inputMode, setInputMode] = useState<'voice' | 'form' | 'mixed'>('form');
   const [patientUserId, setPatientUserId] = useState('');
+  const [patients, setPatients] = useState<EncounterPatientOption[]>([]);
   const [gestationalWeeks, setGestationalWeeks] = useState('');
   const [ageYears, setAgeYears] = useState('');
   const [otherSymptoms, setOtherSymptoms] = useState('');
   const [notes, setNotes] = useState('');
-  const [patientName, setPatientName] = useState('');
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(false);
+  const [loadingPatients, setLoadingPatients] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const nextPatientUserId = params.get('patientUserId');
     const nextEncounterType = params.get('encounterType');
-    const nextPatientName = params.get('patientName');
 
     if (nextPatientUserId) setPatientUserId(nextPatientUserId);
     if (
@@ -52,8 +57,22 @@ export default function NewEncounterPage() {
     ) {
       setEncounterType(nextEncounterType);
     }
-    if (nextPatientName) setPatientName(nextPatientName);
   }, []);
+
+  useEffect(() => {
+    setLoadingPatients(true);
+    apiFetch<{ patients: EncounterPatientOption[] }>('/encounters/patient-options')
+      .then((data) => setPatients(data.patients))
+      .catch((err) =>
+        setError(err instanceof Error ? err.message : 'Failed to load patients'),
+      )
+      .finally(() => setLoadingPatients(false));
+  }, []);
+
+  const selectedPatient = useMemo(
+    () => patients.find((patient) => String(patient.id) === patientUserId) || null,
+    [patientUserId, patients],
+  );
 
   function toggle(key: keyof SymptomPayload) {
     setSelected((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -114,17 +133,9 @@ export default function NewEncounterPage() {
       <div className="card">
         <h2 style={{ marginTop: 0 }}>New triage encounter</h2>
         <p className="muted">
-          Capture danger signs from a web workstation. Leave patient ID blank to
+          Capture danger signs from a web workstation. Leave patient blank to
           create the encounter for {user?.fullName || 'the signed-in user'}.
         </p>
-        {patientName ? (
-          <div className="stat" style={{ marginBottom: 18 }}>
-            <h3>Selected patient</h3>
-            <p style={{ fontSize: '1rem' }}>
-              Creating a {encounterType} health record for {patientName}.
-            </p>
-          </div>
-        ) : null}
 
         <form onSubmit={onSubmit} className="grid" style={{ gap: 0 }}>
           <div className="grid grid-4">
@@ -155,14 +166,36 @@ export default function NewEncounterPage() {
               </select>
             </div>
             <div className="field">
-              <label className="label">Patient user ID</label>
-              <input
+              <label className="label" htmlFor="patient-name">
+                Patient
+              </label>
+              <select
+                id="patient-name"
                 className="input"
-                type="number"
-                min="1"
                 value={patientUserId}
                 onChange={(e) => setPatientUserId(e.target.value)}
-              />
+                disabled={loadingPatients}
+              >
+                <option value="">
+                  {user?.fullName
+                    ? `Myself (${user.fullName})`
+                    : 'Myself (signed-in user)'}
+                </option>
+                {patients
+                  .filter((patient) => patient.id !== user?.id)
+                  .map((patient) => (
+                    <option key={patient.id} value={String(patient.id)}>
+                      {patient.fullName}
+                    </option>
+                  ))}
+              </select>
+              {loadingPatients ? (
+                <p className="muted">Loading patients…</p>
+              ) : selectedPatient ? (
+                <p className="muted">
+                  Creating a {encounterType} encounter for {selectedPatient.fullName}.
+                </p>
+              ) : null}
             </div>
             <div className="field">
               <label className="label">

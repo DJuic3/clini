@@ -1,10 +1,12 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { authenticate, requirePermissions } from '../middleware/auth';
+import { authenticate, requireAnyPermissions, requirePermissions } from '../middleware/auth';
 import {
   createEncounter,
   getEncounterById,
+  listEncounterPatientOptions,
   listEncountersForUser,
+  userCanAccessEncounter,
 } from '../services/encounterService';
 import { writeAudit } from '../utils/audit';
 
@@ -61,22 +63,70 @@ const createSchema = z.object({
 
 router.use(authenticate);
 
-router.get('/', requirePermissions('encounter:read_own'), async (req, res) => {
-  const encounters = await listEncountersForUser({
-    id: req.user!.id,
-    facilityId: req.user!.facilityId,
-    permissions: req.user!.permissions,
-  });
-  return res.json({ encounters });
-});
+router.get(
+  '/patient-options',
+  requirePermissions('encounter:create'),
+  async (req, res) => {
+    const patients = await listEncounterPatientOptions({
+      id: req.user!.id,
+      fullName: req.user!.fullName,
+      facilityId: req.user!.facilityId,
+      permissions: req.user!.permissions,
+    });
+    return res.json({
+      patients: patients.map((patient) => ({
+        id: patient.id,
+        fullName: patient.full_name,
+      })),
+    });
+  },
+);
 
-router.get('/:id', requirePermissions('encounter:read_own'), async (req, res) => {
-  const encounter = await getEncounterById(Number(req.params.id));
-  if (!encounter) {
-    return res.status(404).json({ error: 'Encounter not found' });
-  }
-  return res.json({ encounter });
-});
+router.get(
+  '/',
+  requireAnyPermissions(
+    'encounter:read_own',
+    'encounter:read_linked',
+    'encounter:read_facility',
+  ),
+  async (req, res) => {
+    const encounters = await listEncountersForUser({
+      id: req.user!.id,
+      facilityId: req.user!.facilityId,
+      permissions: req.user!.permissions,
+    });
+    return res.json({ encounters });
+  },
+);
+
+router.get(
+  '/:id',
+  requireAnyPermissions(
+    'encounter:read_own',
+    'encounter:read_linked',
+    'encounter:read_facility',
+  ),
+  async (req, res) => {
+    const encounter = await getEncounterById(Number(req.params.id));
+    if (!encounter) {
+      return res.status(404).json({ error: 'Encounter not found' });
+    }
+
+    const allowed = await userCanAccessEncounter(
+      {
+        id: req.user!.id,
+        facilityId: req.user!.facilityId,
+        permissions: req.user!.permissions,
+      },
+      encounter,
+    );
+    if (!allowed) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+
+    return res.json({ encounter });
+  },
+);
 
 router.post(
   '/',
