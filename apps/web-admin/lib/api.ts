@@ -1,9 +1,40 @@
 import type { AuthUser, LoginResponse } from '@clini_voice_ai/shared';
 
-const API_URL =
-  typeof window === 'undefined'
-    ? process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000'
-    : process.env.NEXT_PUBLIC_API_URL || '/backend';
+function isLoopbackHost(hostname: string) {
+  return (
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    hostname === '[::1]' ||
+    hostname === '::1'
+  );
+}
+
+function isLoopbackApiUrl(url: string) {
+  try {
+    return isLoopbackHost(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+function resolveApiUrl() {
+  const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
+
+  if (typeof window === 'undefined') {
+    return configured || process.env.API_PROXY_TARGET || 'http://127.0.0.1:4000';
+  }
+
+  const pageIsLocal = isLoopbackHost(window.location.hostname);
+
+  // Never call localhost from a remote browser tab (Private Network Access).
+  if (!configured || (!pageIsLocal && isLoopbackApiUrl(configured))) {
+    return '/backend';
+  }
+
+  return configured;
+}
+
+const API_URL = resolveApiUrl();
 const TOKEN_KEY = 'clini_voice_token';
 const USER_KEY = 'clini_voice_user';
 const TOKEN_COOKIE = 'clini_voice_token';

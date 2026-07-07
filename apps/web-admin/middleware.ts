@@ -7,6 +7,10 @@ const PUBLIC_PATHS = new Set(['/', '/forgot-password', '/reset-password', '/logo
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  if (pathname.startsWith('/backend')) {
+    return NextResponse.next();
+  }
+
   if (PUBLIC_PATHS.has(pathname)) {
     return NextResponse.next();
   }

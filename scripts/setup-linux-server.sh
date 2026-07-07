@@ -2,7 +2,7 @@
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-API_URL="${NEXT_PUBLIC_API_URL:-http://localhost:4000}"
+API_URL="${NEXT_PUBLIC_API_URL:-}"
 ADMIN_URL="${WEB_ADMIN_URL:-http://localhost:3000}"
 USE_DOCKER_DB=1
 RUN_SEED=0
@@ -18,7 +18,8 @@ Run from anywhere inside the cloned project:
   bash scripts/setup-linux-server.sh [options]
 
 Options:
-  --api-url URL          Public API URL for the web admin, e.g. https://api.example.com
+  --api-url URL          Public API URL for direct browser access (optional).
+                         Leave unset to use the /backend proxy on the web app.
   --admin-url URL        Public web admin URL for reset links, e.g. https://admin.example.com
   --no-docker-db        Do not start the bundled MySQL Docker container
   --seed-demo-data      Run demo seed scripts after migrations
@@ -124,9 +125,15 @@ let text = fs.readFileSync(envPath, 'utf8');
 const updates = {
   JWT_SECRET: process.env.JWT_SECRET,
   WEB_ADMIN_URL: process.env.ADMIN_URL,
-  NEXT_PUBLIC_API_URL: process.env.API_URL,
-  EXPO_PUBLIC_API_URL: process.env.API_URL,
+  API_PROXY_TARGET: 'http://127.0.0.1:4000',
 };
+if (process.env.API_URL) {
+  updates.NEXT_PUBLIC_API_URL = process.env.API_URL;
+  updates.EXPO_PUBLIC_API_URL = process.env.API_URL;
+} else {
+  text = text.replace(/^NEXT_PUBLIC_API_URL=.*\n/m, '');
+  text = text.replace(/^EXPO_PUBLIC_API_URL=.*\n/m, '');
+}
 for (const [key, value] of Object.entries(updates)) {
   const line = `${key}=${value}`;
   const pattern = new RegExp(`^${key}=.*$`, 'm');
