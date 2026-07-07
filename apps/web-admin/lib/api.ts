@@ -1,6 +1,9 @@
 import type { AuthUser, LoginResponse } from '@clini_voice_ai/shared';
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const API_URL =
+  typeof window === 'undefined'
+    ? process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:4000'
+    : process.env.NEXT_PUBLIC_API_URL || '/backend';
 const TOKEN_KEY = 'clini_voice_token';
 const USER_KEY = 'clini_voice_user';
 const TOKEN_COOKIE = 'clini_voice_token';
