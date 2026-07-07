@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import AppShell from '@/components/AppShell';
 import { getAuditLog } from '@/lib/admin-suite';
 
 export default function AuditDetailPage() {
@@ -20,8 +19,7 @@ export default function AuditDetailPage() {
   }, [params.id]);
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <Link href="/audit" className="muted">
             ← Back to audit logs
@@ -47,6 +45,5 @@ export default function AuditDetailPage() {
           ) : null}
         </div>
       </div>
-    </AppShell>
   );
 }

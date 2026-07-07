@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import AppShell from '@/components/AppShell';
 import { apiFetch } from '@/lib/api';
 
 interface AssistantResponse {
@@ -630,8 +629,7 @@ export default function VoiceTestPage() {
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Voice AI test</h2>
           <p className="muted">
@@ -873,6 +871,5 @@ export default function VoiceTestPage() {
           </div>
         ) : null}
       </div>
-    </AppShell>
   );
 }

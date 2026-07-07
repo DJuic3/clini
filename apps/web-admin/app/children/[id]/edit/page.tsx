@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
-import AppShell from '@/components/AppShell';
 import { ChildRecordForm } from '@/components/ChildRecordForm';
 import {
   childProfileFields,
@@ -115,8 +114,7 @@ export default function EditChildProfilePage() {
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <Link className="muted" href={`/children/${childRef}`}>
             ← Back to child
@@ -154,6 +152,5 @@ export default function EditChildProfilePage() {
           ) : null}
         </div>
       </div>
-    </AppShell>
   );
 }

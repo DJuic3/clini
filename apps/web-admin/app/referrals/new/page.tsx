@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import AppShell from '@/components/AppShell';
 import { apiFetch } from '@/lib/api';
 
 interface EncounterOption {
@@ -84,8 +83,7 @@ export default function NewReferralPage() {
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Create manual referral</h2>
           <p className="muted">
@@ -173,6 +171,5 @@ export default function NewReferralPage() {
           </form>
         </div>
       </div>
-    </AppShell>
   );
 }

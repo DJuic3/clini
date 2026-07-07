@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ROLE_CODES, ROLE_LABELS, type RoleCode } from '@clini_voice_ai/shared';
-import AppShell from '@/components/AppShell';
 import {
   createAdminUser,
   type FacilityOption,
@@ -56,8 +55,7 @@ export default function NewUserPage() {
   }
 
   return (
-    <AppShell>
-      <form onSubmit={onSubmit} className="grid" style={{ gap: 20 }}>
+    <form onSubmit={onSubmit} className="grid" style={{ gap: 20 }}>
         <div className="card">
           <div
             style={{
@@ -218,6 +216,5 @@ export default function NewUserPage() {
           </div>
         </div>
       </form>
-    </AppShell>
   );
 }

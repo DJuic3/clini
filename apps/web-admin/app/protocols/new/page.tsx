@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import AppShell from '@/components/AppShell';
 import {
   createProtocol,
   type ProtocolPayload,
@@ -44,8 +43,7 @@ export default function NewProtocolPage() {
   }
 
   return (
-    <AppShell>
-      <div className="card">
+    <div className="card">
         <h2 style={{ marginTop: 0 }}>Add protocol source</h2>
         <p className="muted">
           Add a clinical protocol source for retrieval and assistant context.
@@ -120,6 +118,5 @@ export default function NewProtocolPage() {
           </div>
         </form>
       </div>
-    </AppShell>
   );
 }

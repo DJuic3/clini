@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import AppShell from '@/components/AppShell';
 import {
   getProtocol,
   type ProtocolPayload,
@@ -68,8 +67,7 @@ export default function EditProtocolPage() {
   }
 
   return (
-    <AppShell>
-      <div className="card">
+    <div className="card">
         <h2 style={{ marginTop: 0 }}>Edit protocol source</h2>
         <p className="muted">Update protocol source metadata and content.</p>
         {error ? <p className="error">{error}</p> : null}
@@ -156,6 +154,5 @@ export default function EditProtocolPage() {
           </form>
         ) : null}
       </div>
-    </AppShell>
   );
 }

@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import AppShell from '@/components/AppShell';
 import {
   type AdminUser,
   type FacilityOption,
@@ -76,8 +75,7 @@ export default function EditUserPage() {
   }
 
   return (
-    <AppShell>
-      <div className="card">
+    <div className="card">
         <div
           style={{
             display: 'flex',
@@ -194,6 +192,5 @@ export default function EditUserPage() {
           </form>
         ) : null}
       </div>
-    </AppShell>
   );
 }

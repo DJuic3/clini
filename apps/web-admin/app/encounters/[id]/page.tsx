@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import AppShell from '@/components/AppShell';
 import { apiFetch } from '@/lib/api';
 
 interface EncounterDetail {
@@ -54,8 +53,7 @@ export default function EncounterDetailPage() {
   );
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <Link href="/encounters" className="muted">
             ← Back to encounters
@@ -143,6 +141,5 @@ export default function EncounterDetailPage() {
           </>
         ) : null}
       </div>
-    </AppShell>
   );
 }

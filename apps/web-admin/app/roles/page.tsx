@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import AppShell from '@/components/AppShell';
 import { apiFetch } from '@/lib/api';
 
 interface RoleRow {
@@ -59,8 +58,7 @@ export default function RolesPage() {
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Roles & permissions</h2>
           <p className="muted" style={{ marginBottom: 0 }}>
@@ -166,6 +164,5 @@ export default function RolesPage() {
           </div>
         </div>
       </div>
-    </AppShell>
   );
 }

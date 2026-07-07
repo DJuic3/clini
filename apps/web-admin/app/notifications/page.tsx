@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import AppShell from '@/components/AppShell';
 import {
   listNotifications,
   markAllNotificationsRead,
@@ -119,8 +118,7 @@ export default function NotificationsPage() {
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 16 }}>
+    <div className="grid" style={{ gap: 16 }}>
         <div className="card" style={{ padding: 18 }}>
           <div
             style={{
@@ -405,6 +403,5 @@ export default function NotificationsPage() {
           ) : null}
         </div>
       </div>
-    </AppShell>
   );
 }

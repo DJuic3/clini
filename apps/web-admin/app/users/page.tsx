@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ROLE_LABELS, type RoleCode } from '@clini_voice_ai/shared';
-import AppShell from '@/components/AppShell';
 import { type AdminUser, listAdminUsers } from '@/lib/user-admin';
 
 export default function UsersPage() {
@@ -31,8 +30,7 @@ export default function UsersPage() {
   }, []);
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <div
             style={{
@@ -137,6 +135,5 @@ export default function UsersPage() {
           </table>
         </div>
       </div>
-    </AppShell>
   );
 }

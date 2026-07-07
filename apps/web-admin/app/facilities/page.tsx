@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import AppShell from '@/components/AppShell';
 import { type Facility, listFacilities } from '@/lib/admin-resources';
 
 export default function FacilitiesPage() {
@@ -62,8 +61,7 @@ export default function FacilitiesPage() {
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <div
             style={{
@@ -225,6 +223,5 @@ export default function FacilitiesPage() {
           </table>
         </div>
       </div>
-    </AppShell>
   );
 }

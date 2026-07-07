@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import AppShell from '@/components/AppShell';
 import { getReportSummary, type ReportSummary, titleize } from '@/lib/reports';
 
 function MiniBarList({
@@ -67,8 +66,7 @@ export default function DashboardPage() {
   }, []);
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <div
             style={{
@@ -189,6 +187,5 @@ export default function DashboardPage() {
           </table>
         </div>
       </div>
-    </AppShell>
   );
 }

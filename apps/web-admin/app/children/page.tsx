@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { resolveChildDisplayName } from '@clini_voice_ai/shared';
-import AppShell from '@/components/AppShell';
 import { listChildProfiles, type ChildProfileSummary } from '@/lib/child-records';
 
 function childColumnName(child: ChildProfileSummary) {
@@ -58,8 +57,7 @@ export default function ChildrenPage() {
   ).length;
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <div
             style={{
@@ -206,6 +204,5 @@ export default function ChildrenPage() {
           </table>
         </div>
       </div>
-    </AppShell>
   );
 }

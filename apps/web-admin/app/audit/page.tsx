@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import AppShell from '@/components/AppShell';
 import { apiFetch } from '@/lib/api';
 
 interface AuditRow {
@@ -79,8 +78,7 @@ export default function AuditPage() {
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Audit logs</h2>
           <p className="muted" style={{ marginBottom: 0 }}>
@@ -209,6 +207,5 @@ export default function AuditPage() {
           </table>
         </div>
       </div>
-    </AppShell>
   );
 }

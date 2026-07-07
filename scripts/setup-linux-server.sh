@@ -189,6 +189,7 @@ fi
 log "Building project"
 npm run build:shared
 npm run build:api
+rm -rf apps/web-admin/.next
 npm run build:admin
 
 if [[ "$CREATE_SYSTEMD" -eq 1 ]]; then

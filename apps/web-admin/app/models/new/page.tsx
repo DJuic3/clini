@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import AppShell from '@/components/AppShell';
 import {
   createModel,
   type ModelPayload,
@@ -44,8 +43,7 @@ export default function NewModelPage() {
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Register model version</h2>
           <p className="muted">
@@ -122,6 +120,5 @@ export default function NewModelPage() {
           </form>
         </div>
       </div>
-    </AppShell>
   );
 }

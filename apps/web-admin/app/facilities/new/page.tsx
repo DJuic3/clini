@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import AppShell from '@/components/AppShell';
 import { createFacility, type FacilityPayload } from '@/lib/admin-resources';
 
 export default function NewFacilityPage() {
@@ -38,8 +37,7 @@ export default function NewFacilityPage() {
   }
 
   return (
-    <AppShell>
-      <div className="card">
+    <div className="card">
         <h2 style={{ marginTop: 0 }}>Create facility</h2>
         <p className="muted">
           Add a facility record, then manage it from its dedicated detail page.
@@ -99,6 +97,5 @@ export default function NewFacilityPage() {
           </div>
         </form>
       </div>
-    </AppShell>
   );
 }

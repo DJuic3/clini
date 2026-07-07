@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import AppShell from '@/components/AppShell';
 import { getFacility, type Facility } from '@/lib/admin-resources';
 
 function DetailRow({ label, value }: { label: string; value: React.ReactNode }) {
@@ -33,8 +32,7 @@ export default function FacilityDetailPage() {
   }, [facilityId]);
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <div
             style={{
@@ -83,6 +81,5 @@ export default function FacilityDetailPage() {
           </div>
         ) : null}
       </div>
-    </AppShell>
   );
 }

@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import AppShell from '@/components/AppShell';
 import { apiFetch, getStoredUser } from '@/lib/api';
 import { isOverdueFollowUp } from '@/lib/referrals';
 
@@ -77,8 +76,7 @@ export default function ReferralDetailPage() {
   );
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <div
             style={{
@@ -232,6 +230,5 @@ export default function ReferralDetailPage() {
           </>
         ) : null}
       </div>
-    </AppShell>
   );
 }

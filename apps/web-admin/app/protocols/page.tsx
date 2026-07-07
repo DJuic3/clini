@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import AppShell from '@/components/AppShell';
 import { getStoredUser } from '@/lib/api';
 import { listProtocols, type ProtocolDocument } from '@/lib/admin-resources';
 
@@ -114,8 +113,7 @@ export default function ProtocolsPage() {
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 16 }}>
+    <div className="grid" style={{ gap: 16 }}>
         <div className="card" style={{ padding: 18 }}>
           <div
             style={{
@@ -403,6 +401,5 @@ export default function ProtocolsPage() {
           ) : null}
         </div>
       </div>
-    </AppShell>
   );
 }

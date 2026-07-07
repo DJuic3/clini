@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import AppShell from '@/components/AppShell';
 import { getStoredUser } from '@/lib/api';
 import { type FlRound, listModels, type ModelVersion } from '@/lib/admin-resources';
 
@@ -78,8 +77,7 @@ export default function ModelsPage() {
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <div
             style={{
@@ -290,6 +288,5 @@ export default function ModelsPage() {
           </table>
         </div>
       </div>
-    </AppShell>
   );
 }

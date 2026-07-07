@@ -3,7 +3,6 @@
 import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getDefaultLandingPath } from '@clini_voice_ai/shared';
-import AppShell from '@/components/AppShell';
 import { changePassword, setSession } from '@/lib/api';
 
 export default function ChangePasswordPage() {
@@ -42,8 +41,7 @@ export default function ChangePasswordPage() {
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Change your password</h2>
           <p className="muted">
@@ -124,6 +122,5 @@ export default function ChangePasswordPage() {
           </form>
         </div>
       </div>
-    </AppShell>
   );
 }

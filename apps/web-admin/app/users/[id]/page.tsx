@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { ROLE_CODES, ROLE_LABELS, type RoleCode } from '@clini_voice_ai/shared';
-import AppShell from '@/components/AppShell';
 import { MotherHealthCardPrint } from '@/components/HealthCardPrint';
 import {
   assignAdminUserRole,
@@ -201,8 +200,7 @@ export default function UserDetailPage() {
   const latestRecord = healthRecords[0];
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <div
             style={{
@@ -604,6 +602,5 @@ export default function UserDetailPage() {
           ) : null}
         </div>
       </div>
-    </AppShell>
   );
 }

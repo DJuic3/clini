@@ -1,7 +1,6 @@
 'use client';
 
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import AppShell from '@/components/AppShell';
 import {
   importAiJsonl,
   listAiDatasets,
@@ -98,8 +97,7 @@ export default function AiAdminPage() {
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         {error ? <p className="error">{error}</p> : null}
         <div className="stats-grid">
           <div className="stat">
@@ -233,6 +231,5 @@ export default function AiAdminPage() {
           {previewError ? <p className="muted">{previewError}</p> : null}
         </section>
       </div>
-    </AppShell>
   );
 }

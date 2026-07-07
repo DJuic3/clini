@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import AppShell from '@/components/AppShell';
 import { apiFetch, getStoredUser } from '@/lib/api';
 
 interface EncounterRow {
@@ -107,8 +106,7 @@ export default function EncountersPage() {
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <div
             style={{
@@ -313,6 +311,5 @@ export default function EncountersPage() {
           </table>
         </div>
       </div>
-    </AppShell>
   );
 }

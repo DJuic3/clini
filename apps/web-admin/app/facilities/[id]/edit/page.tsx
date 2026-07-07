@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import AppShell from '@/components/AppShell';
 import {
   getFacility,
   type FacilityPayload,
@@ -61,8 +60,7 @@ export default function EditFacilityPage() {
   }
 
   return (
-    <AppShell>
-      <div className="card">
+    <div className="card">
         <h2 style={{ marginTop: 0 }}>Edit facility</h2>
         <p className="muted">Update facility details on a dedicated edit page.</p>
         {error ? <p className="error">{error}</p> : null}
@@ -123,6 +121,5 @@ export default function EditFacilityPage() {
           </form>
         ) : null}
       </div>
-    </AppShell>
   );
 }

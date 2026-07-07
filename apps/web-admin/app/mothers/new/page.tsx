@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import AppShell from '@/components/AppShell';
 import {
   createAdminUser,
   type FacilityOption,
@@ -69,8 +68,7 @@ export default function NewMotherPage() {
   }
 
   return (
-    <AppShell>
-      <form onSubmit={submit} className="grid" style={{ gap: 20 }}>
+    <form onSubmit={submit} className="grid" style={{ gap: 20 }}>
         <div className="card">
           <div
             style={{
@@ -209,6 +207,5 @@ export default function NewMotherPage() {
           </div>
         </div>
       </form>
-    </AppShell>
   );
 }

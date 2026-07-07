@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import AppShell from '@/components/AppShell';
 import { ChildHealthCardPrint } from '@/components/HealthCardPrint';
 import { type ChildDetail, getChildDetail, type ChildIdentity } from '@/lib/user-admin';
 import {
@@ -352,8 +351,7 @@ export default function ChildDetailPage() {
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <div
             style={{
@@ -967,6 +965,5 @@ export default function ChildDetailPage() {
           </>
         ) : null}
       </div>
-    </AppShell>
   );
 }

@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
-import AppShell from '@/components/AppShell';
 import { ChildRecordForm } from '@/components/ChildRecordForm';
 import {
   ChildProfileVoiceAssist,
@@ -128,8 +127,7 @@ export default function NewChildProfilePage() {
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <Link className="muted" href="/children">
             ← Back to children
@@ -219,6 +217,5 @@ export default function NewChildProfilePage() {
           )}
         </div>
       </div>
-    </AppShell>
   );
 }

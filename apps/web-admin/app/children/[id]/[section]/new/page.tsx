@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
-import AppShell from '@/components/AppShell';
 import { ChildRecordForm } from '@/components/ChildRecordForm';
 import {
   alertFields,
@@ -113,17 +112,14 @@ export default function NewChildSectionRecordPage() {
 
   if (!isSection(section)) {
     return (
-      <AppShell>
-        <div className="card">
+      <div className="card">
           <p className="error">Invalid child record section.</p>
         </div>
-      </AppShell>
     );
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <Link className="muted" href={`/children/${childRef}`}>
             ← Back to child
@@ -169,6 +165,5 @@ export default function NewChildSectionRecordPage() {
           />
         </div>
       </div>
-    </AppShell>
   );
 }

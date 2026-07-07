@@ -3,7 +3,6 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { SymptomPayload } from '@clini_voice_ai/shared';
-import AppShell from '@/components/AppShell';
 import { apiFetch, getStoredUser } from '@/lib/api';
 
 interface EncounterPatientOption {
@@ -129,8 +128,7 @@ export default function NewEncounterPage() {
   }
 
   return (
-    <AppShell>
-      <div className="card">
+    <div className="card">
         <h2 style={{ marginTop: 0 }}>New triage encounter</h2>
         <p className="muted">
           Capture danger signs from a web workstation. Leave patient blank to
@@ -268,6 +266,5 @@ export default function NewEncounterPage() {
           {error ? <p className="error">{error}</p> : null}
         </form>
       </div>
-    </AppShell>
   );
 }

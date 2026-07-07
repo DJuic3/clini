@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import AppShell from '@/components/AppShell';
 import {
   downloadCsv,
   getReportRows,
@@ -143,8 +142,7 @@ export default function ReportsPage() {
   const activeTab = reportTabs.find((tab) => tab.id === activeReport)!;
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Reports</h2>
           <p className="muted" style={{ marginBottom: 0 }}>
@@ -293,6 +291,5 @@ export default function ReportsPage() {
           {!loading ? <ReportTable rows={rows} /> : null}
         </div>
       </div>
-    </AppShell>
   );
 }

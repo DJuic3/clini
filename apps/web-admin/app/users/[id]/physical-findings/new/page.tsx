@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
-import AppShell from '@/components/AppShell';
 import { ChildRecordForm } from '@/components/ChildRecordForm';
 import { payloadFromForm } from '@/lib/child-records';
 import {
@@ -41,8 +40,7 @@ export default function NewPatientPhysicalFindingPage() {
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <Link className="muted" href={`/users/${userId}`}>
             ← Back to mother
@@ -68,6 +66,5 @@ export default function NewPatientPhysicalFindingPage() {
           />
         </div>
       </div>
-    </AppShell>
   );
 }

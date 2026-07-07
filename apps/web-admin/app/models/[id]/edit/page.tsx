@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import AppShell from '@/components/AppShell';
 import {
   getModel,
   type ModelPayload,
@@ -65,8 +64,7 @@ export default function EditModelPage() {
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Edit model version</h2>
           <p className="muted">
@@ -145,6 +143,5 @@ export default function EditModelPage() {
           ) : null}
         </div>
       </div>
-    </AppShell>
   );
 }

@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import AppShell from '@/components/AppShell';
 import { type AdminUser, listAdminUsers } from '@/lib/user-admin';
 
 function motherChildHref(mother: AdminUser) {
@@ -45,8 +44,7 @@ export default function MothersPage() {
   const withFacility = mothers.filter((mother) => mother.facilityId).length;
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <div
             style={{
@@ -145,6 +143,5 @@ export default function MothersPage() {
           ) : null}
         </div>
       </div>
-    </AppShell>
   );
 }

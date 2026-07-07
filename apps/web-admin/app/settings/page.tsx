@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import AppShell from '@/components/AppShell';
 import { listSettings, updateSettings, type AppSetting } from '@/lib/admin-suite';
 
 export default function SettingsPage() {
@@ -41,8 +40,7 @@ export default function SettingsPage() {
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Settings</h2>
           <p className="muted">
@@ -81,6 +79,5 @@ export default function SettingsPage() {
           </button>
         </div>
       </div>
-    </AppShell>
   );
 }

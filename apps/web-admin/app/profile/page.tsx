@@ -7,7 +7,6 @@ import {
   type AuthUser,
   type RoleCode,
 } from '@clini_voice_ai/shared';
-import AppShell from '@/components/AppShell';
 import { getCurrentUser, setSession, updateProfile } from '@/lib/api';
 
 const LANGUAGE_LABELS: Record<string, string> = {
@@ -77,8 +76,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <AppShell>
-      <div className="grid" style={{ gap: 20 }}>
+    <div className="grid" style={{ gap: 20 }}>
         <div className="card">
           <h2 style={{ marginTop: 0 }}>My Profile</h2>
           <p className="muted">
@@ -210,6 +208,5 @@ export default function ProfilePage() {
           </section>
         </div>
       </div>
-    </AppShell>
   );
 }
