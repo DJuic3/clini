@@ -13,6 +13,56 @@ const router = Router();
 
 router.use(authenticate);
 
+/** Mother / caregiver: details for their assigned ward. */
+router.get('/mine', async (req, res) => {
+  const wardId = req.user!.wardIds?.[0];
+  if (!wardId) {
+    return res.status(404).json({ error: 'No ward assigned to your account' });
+  }
+
+  const detail = await getWardDetail(wardId);
+  if (!detail) return res.status(404).json({ error: 'Ward not found' });
+
+  return res.json({
+    ward: {
+      id: detail.ward.id,
+      name: detail.ward.name,
+      code: detail.ward.code,
+      description: detail.ward.description,
+      facilityId: detail.ward.facility_id,
+      facilityName: detail.ward.facility_name,
+      isActive: Boolean(detail.ward.is_active),
+      caregiverCount: Number(detail.ward.caregiver_count || detail.caregivers.length),
+      patientCount: Number(detail.ward.patient_count || detail.patients.length),
+    },
+    caregivers: detail.caregivers.map((u) => ({
+      id: u.id,
+      fullName: u.full_name,
+      phone: u.phone,
+      email: u.email,
+      roles: (u.roles || 'caregiver').split(',').filter(Boolean),
+      roleLabel: 'Caregiver',
+    })),
+    staff: detail.staff.map((u) => ({
+      id: u.id,
+      fullName: u.full_name,
+      phone: u.phone,
+      email: u.email,
+      roles: (u.roles || '').split(',').filter(Boolean),
+      roleLabel: 'Clinic staff',
+    })),
+    mothers: detail.patients.map((u) => ({
+      id: u.id,
+      fullName: u.full_name,
+      phone: u.phone,
+      email: u.email,
+      roles: ['mother'],
+      roleLabel: 'Mother',
+    })),
+    activities: detail.activities,
+  });
+});
+
 router.get(
   '/',
   requireAnyPermissions(

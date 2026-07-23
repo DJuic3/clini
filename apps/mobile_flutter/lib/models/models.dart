@@ -5,7 +5,9 @@ class AuthUser {
     required this.phone,
     required this.email,
     required this.facilityId,
+    required this.facilityName,
     required this.wardIds,
+    required this.wardNames,
     required this.languagePref,
     required this.mustChangePassword,
     required this.roles,
@@ -17,7 +19,9 @@ class AuthUser {
   final String? phone;
   final String? email;
   final int? facilityId;
+  final String? facilityName;
   final List<int> wardIds;
+  final List<String> wardNames;
   final String languagePref;
   final bool mustChangePassword;
   final List<String> roles;
@@ -48,6 +52,12 @@ class AuthUser {
     return roles.map((role) => labels[role] ?? role).join(', ');
   }
 
+  String get wardLabel {
+    if (wardNames.isNotEmpty) return wardNames.join(', ');
+    if (wardIds.isNotEmpty) return '${wardIds.length} ward(s)';
+    return '';
+  }
+
   factory AuthUser.fromJson(Map<String, dynamic> json) {
     return AuthUser(
       id: (json['id'] as num).toInt(),
@@ -55,8 +65,13 @@ class AuthUser {
       phone: json['phone'] as String?,
       email: json['email'] as String?,
       facilityId: (json['facilityId'] as num?)?.toInt(),
+      facilityName: json['facilityName'] as String?,
       wardIds: (json['wardIds'] as List<dynamic>? ?? const [])
           .map((value) => (value as num).toInt())
+          .toList(),
+      wardNames: (json['wardNames'] as List<dynamic>? ?? const [])
+          .map((value) => value.toString())
+          .where((value) => value.isNotEmpty)
           .toList(),
       languagePref: json['languagePref'] as String? ?? 'en',
       mustChangePassword: json['mustChangePassword'] as bool? ?? false,
@@ -75,7 +90,9 @@ class AuthUser {
         'phone': phone,
         'email': email,
         'facilityId': facilityId,
+        'facilityName': facilityName,
         'wardIds': wardIds,
+        'wardNames': wardNames,
         'languagePref': languagePref,
         'mustChangePassword': mustChangePassword,
         'roles': roles,
@@ -391,6 +408,193 @@ class AppNotification {
       severity: json['severity']?.toString() ?? 'info',
       readAt: json['readAt']?.toString(),
       createdAt: json['createdAt']?.toString(),
+    );
+  }
+}
+
+class AdBanner {
+  AdBanner({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.imageUrl,
+    required this.linkUrl,
+    required this.ctaLabel,
+  });
+
+  final int id;
+  final String title;
+  final String? body;
+  final String? imageUrl;
+  final String? linkUrl;
+  final String? ctaLabel;
+
+  factory AdBanner.fromJson(Map<String, dynamic> json) {
+    return AdBanner(
+      id: (json['id'] as num).toInt(),
+      title: json['title'] as String? ?? '',
+      body: json['body'] as String?,
+      imageUrl: json['imageUrl'] as String?,
+      linkUrl: json['linkUrl'] as String?,
+      ctaLabel: json['ctaLabel'] as String?,
+    );
+  }
+}
+
+class Campaign {
+  Campaign({
+    required this.id,
+    required this.title,
+    required this.summary,
+    required this.category,
+    required this.imageUrl,
+    required this.location,
+    required this.linkUrl,
+    required this.ctaLabel,
+    required this.startsAt,
+    required this.endsAt,
+  });
+
+  final int id;
+  final String title;
+  final String? summary;
+  final String category;
+  final String? imageUrl;
+  final String? location;
+  final String? linkUrl;
+  final String? ctaLabel;
+  final String? startsAt;
+  final String? endsAt;
+
+  factory Campaign.fromJson(Map<String, dynamic> json) {
+    return Campaign(
+      id: (json['id'] as num).toInt(),
+      title: json['title'] as String? ?? '',
+      summary: json['summary'] as String?,
+      category: json['category'] as String? ?? 'other',
+      imageUrl: json['imageUrl'] as String?,
+      location: json['location'] as String?,
+      linkUrl: json['linkUrl'] as String?,
+      ctaLabel: json['ctaLabel'] as String?,
+      startsAt: json['startsAt']?.toString(),
+      endsAt: json['endsAt']?.toString(),
+    );
+  }
+}
+
+class WardMember {
+  WardMember({
+    required this.id,
+    required this.fullName,
+    required this.phone,
+    required this.email,
+    required this.roleLabel,
+  });
+
+  final int id;
+  final String fullName;
+  final String? phone;
+  final String? email;
+  final String roleLabel;
+
+  factory WardMember.fromJson(Map<String, dynamic> json) {
+    return WardMember(
+      id: (json['id'] as num).toInt(),
+      fullName: json['fullName'] as String? ?? '',
+      phone: json['phone'] as String?,
+      email: json['email'] as String?,
+      roleLabel: json['roleLabel'] as String? ?? 'Member',
+    );
+  }
+}
+
+class WardActivity {
+  WardActivity({
+    required this.id,
+    required this.type,
+    required this.title,
+    required this.summary,
+    required this.category,
+    required this.location,
+    required this.startsAt,
+    required this.linkUrl,
+    required this.severity,
+    required this.status,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String type;
+  final String title;
+  final String? summary;
+  final String? category;
+  final String? location;
+  final String? startsAt;
+  final String? linkUrl;
+  final String? severity;
+  final String? status;
+  final String? createdAt;
+
+  factory WardActivity.fromJson(Map<String, dynamic> json) {
+    return WardActivity(
+      id: json['id']?.toString() ?? '',
+      type: json['type']?.toString() ?? 'activity',
+      title: json['title'] as String? ?? '',
+      summary: json['summary'] as String?,
+      category: json['category']?.toString(),
+      location: json['location'] as String?,
+      startsAt: json['startsAt']?.toString(),
+      linkUrl: json['linkUrl'] as String?,
+      severity: json['severity']?.toString(),
+      status: json['status']?.toString(),
+      createdAt: json['createdAt']?.toString(),
+    );
+  }
+}
+
+class WardOverview {
+  WardOverview({
+    required this.id,
+    required this.name,
+    required this.code,
+    required this.description,
+    required this.facilityName,
+    required this.caregivers,
+    required this.staff,
+    required this.mothers,
+    required this.activities,
+  });
+
+  final int id;
+  final String name;
+  final String? code;
+  final String? description;
+  final String? facilityName;
+  final List<WardMember> caregivers;
+  final List<WardMember> staff;
+  final List<WardMember> mothers;
+  final List<WardActivity> activities;
+
+  factory WardOverview.fromJson(Map<String, dynamic> json) {
+    final ward = json['ward'] as Map<String, dynamic>? ?? const {};
+    return WardOverview(
+      id: (ward['id'] as num?)?.toInt() ?? 0,
+      name: ward['name'] as String? ?? 'Ward',
+      code: ward['code'] as String?,
+      description: ward['description'] as String?,
+      facilityName: ward['facilityName'] as String?,
+      caregivers: (json['caregivers'] as List<dynamic>? ?? const [])
+          .map((row) => WardMember.fromJson(row as Map<String, dynamic>))
+          .toList(),
+      staff: (json['staff'] as List<dynamic>? ?? const [])
+          .map((row) => WardMember.fromJson(row as Map<String, dynamic>))
+          .toList(),
+      mothers: (json['mothers'] as List<dynamic>? ?? const [])
+          .map((row) => WardMember.fromJson(row as Map<String, dynamic>))
+          .toList(),
+      activities: (json['activities'] as List<dynamic>? ?? const [])
+          .map((row) => WardActivity.fromJson(row as Map<String, dynamic>))
+          .toList(),
     );
   }
 }

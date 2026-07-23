@@ -38,6 +38,8 @@ export const PERMISSIONS = [
   'model:manage',
   'fl:participate',
   'audit:read',
+  'banner:manage',
+  'campaign:manage',
 ] as const;
 
 export type PermissionCode = (typeof PERMISSIONS)[number];

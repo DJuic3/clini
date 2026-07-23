@@ -1,9 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../models/models.dart';
+import '../services/app_preferences.dart';
 import '../services/auth_controller.dart';
 import '../theme/app_theme.dart';
+import '../widgets/brand_logo.dart';
 import 'shell_screen.dart';
+
+const _languageOptions = <({String code, String label})>[
+  (code: 'en', label: 'English'),
+  (code: 'sn', label: 'Shona'),
+  (code: 'nd', label: 'Ndebele'),
+];
+
+String _languageLabel(String code) {
+  return _languageOptions
+      .firstWhere(
+        (item) => item.code == code,
+        orElse: () => (code: code, label: code.toUpperCase()),
+      )
+      .label;
+}
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -11,44 +31,194 @@ class ProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthController>();
+    final prefs = context.watch<AppPreferences>();
     final user = auth.user;
     if (user == null) return const SizedBox.shrink();
 
     return Scaffold(
-      appBar: brandAppBar('Profile'),
+      appBar: brandAppBar('Profile & settings'),
       body: ListView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
-          Text(
-            user.fullName,
-            style: const TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.w800,
-              color: AppColors.ink,
+          _ProfileHeader(user: user),
+          const SizedBox(height: 16),
+          if (user.facilityName != null || user.wardLabel.isNotEmpty) ...[
+            _SettingsSection(
+              title: 'Clinic details',
+              children: [
+                if (user.facilityName != null && user.facilityName!.trim().isNotEmpty)
+                  _SettingsTile(
+                    icon: Icons.local_hospital_outlined,
+                    title: 'Facility',
+                    subtitle: user.facilityName!,
+                  ),
+                if (user.wardLabel.isNotEmpty)
+                  _SettingsTile(
+                    icon: Icons.map_outlined,
+                    title: user.wardNames.length > 1 ? 'Wards' : 'Ward',
+                    subtitle: user.wardLabel,
+                  ),
+              ],
             ),
+            const SizedBox(height: 14),
+          ],
+          _SettingsSection(
+            title: 'Account',
+            children: [
+              _SettingsTile(
+                icon: Icons.badge_outlined,
+                title: 'Edit profile',
+                subtitle: 'Name, phone, email, language',
+                onTap: () => _openEditProfile(context, user),
+              ),
+              _SettingsTile(
+                icon: Icons.pin_outlined,
+                title: 'Change PIN',
+                subtitle: 'Update your mobile sign-in PIN',
+                onTap: () => _openChangePin(context),
+              ),
+              _SettingsTile(
+                icon: Icons.lock_outline_rounded,
+                title: 'Change password',
+                subtitle: 'For web / admin password access',
+                onTap: () => _openChangePassword(context),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            user.roleLabel,
-            style: const TextStyle(
-              color: AppColors.primary,
-              fontWeight: FontWeight.w700,
-            ),
+          const SizedBox(height: 14),
+          _SettingsSection(
+            title: 'App preferences',
+            children: [
+              SwitchListTile.adaptive(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                secondary: const Icon(Icons.notifications_active_outlined),
+                title: const Text('In-app alerts', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('Show notification badges and alert cards'),
+                value: prefs.notificationsEnabled,
+                activeThumbColor: AppColors.primary,
+                onChanged: (value) async {
+                  await prefs.setNotificationsEnabled(value);
+                  if (prefs.hapticsEnabled) HapticFeedback.selectionClick();
+                },
+              ),
+              SwitchListTile.adaptive(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                secondary: const Icon(Icons.sos_outlined),
+                title: const Text('Confirm before SOS', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('Ask for confirmation when sending an emergency alert'),
+                value: prefs.confirmSos,
+                activeThumbColor: AppColors.primary,
+                onChanged: (value) async {
+                  await prefs.setConfirmSos(value);
+                  if (prefs.hapticsEnabled) HapticFeedback.selectionClick();
+                },
+              ),
+              SwitchListTile.adaptive(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                secondary: const Icon(Icons.text_fields_rounded),
+                title: const Text('Larger text', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('Increase text size across the app'),
+                value: prefs.largeText,
+                activeThumbColor: AppColors.primary,
+                onChanged: (value) async {
+                  await prefs.setLargeText(value);
+                  if (prefs.hapticsEnabled) HapticFeedback.selectionClick();
+                },
+              ),
+              SwitchListTile.adaptive(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                secondary: const Icon(Icons.vibration_rounded),
+                title: const Text('Haptic feedback', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('Light vibration on toggles and actions'),
+                value: prefs.hapticsEnabled,
+                activeThumbColor: AppColors.primary,
+                onChanged: (value) async {
+                  await prefs.setHapticsEnabled(value);
+                  if (value) HapticFeedback.selectionClick();
+                },
+              ),
+              SwitchListTile.adaptive(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                secondary: const Icon(Icons.lightbulb_outline),
+                title: const Text('Quick tips', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('Show helpful hints on home and care screens'),
+                value: prefs.showQuickHints,
+                activeThumbColor: AppColors.primary,
+                onChanged: (value) async {
+                  await prefs.setShowQuickHints(value);
+                  if (prefs.hapticsEnabled) HapticFeedback.selectionClick();
+                },
+              ),
+              _SettingsTile(
+                icon: Icons.translate_rounded,
+                title: 'Language',
+                subtitle: _languageLabel(user.languagePref),
+                onTap: () => _openLanguagePicker(context, user),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _SettingsSection(
+            title: 'Shortcuts',
+            children: [
+              if (prefs.notificationsEnabled)
+                _SettingsTile(
+                  icon: Icons.notifications_outlined,
+                  title: 'Notifications',
+                  subtitle: 'View your personal alerts',
+                  onTap: () => context.push('/notifications'),
+                ),
+              if (user.canMessage)
+                _SettingsTile(
+                  icon: Icons.forum_outlined,
+                  title: 'Care chat',
+                  subtitle: 'Message your care team',
+                  onTap: () => context.go('/chat'),
+                ),
+              if (user.isMother)
+                _SettingsTile(
+                  icon: Icons.child_care_outlined,
+                  title: 'My children',
+                  subtitle: 'Open child health profiles',
+                  onTap: () => context.go('/children'),
+                ),
+              if (user.canCreateEncounter)
+                _SettingsTile(
+                  icon: Icons.monitor_heart_outlined,
+                  title: 'Record sickness',
+                  subtitle: 'Log symptoms and assess risk',
+                  onTap: () => context.push('/care/sickness'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _SettingsSection(
+            title: 'About',
+            children: [
+              const _SettingsTile(
+                icon: Icons.info_outline,
+                title: 'App version',
+                subtitle: 'CliniVoice AI Mobile 0.1.0',
+              ),
+              _SettingsTile(
+                icon: Icons.privacy_tip_outlined,
+                title: 'Privacy note',
+                subtitle: 'Health data is shared only with your linked care team',
+                onTap: () => _showPrivacyNote(context),
+              ),
+            ],
           ),
           const SizedBox(height: 20),
-          _InfoRow(label: 'Phone', value: user.phone ?? '—'),
-          _InfoRow(label: 'Email', value: user.email ?? '—'),
-          _InfoRow(label: 'Language', value: user.languagePref),
-          _InfoRow(
-            label: 'Wards',
-            value: user.wardIds.isEmpty
-                ? 'None assigned'
-                : user.wardIds.join(', '),
-          ),
-          const SizedBox(height: 28),
-          OutlinedButton(
-            onPressed: () => auth.logout(),
-            child: const Text('Sign out'),
+          OutlinedButton.icon(
+            onPressed: () async {
+              await auth.logout();
+            },
+            icon: const Icon(Icons.logout_rounded),
+            label: const Text('Sign out'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.danger,
+              side: const BorderSide(color: Color(0xFFFECACA)),
+            ),
           ),
         ],
       ),
@@ -56,37 +226,622 @@ class ProfileScreen extends StatelessWidget {
   }
 }
 
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value});
+class _ProfileHeader extends StatelessWidget {
+  const _ProfileHeader({required this.user});
 
-  final String label;
-  final String value;
+  final AuthUser user;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+    final initials = user.fullName
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .take(2)
+        .map((part) => part[0].toUpperCase())
+        .join();
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF09403C), Color(0xFF0F766E)],
+        ),
+      ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 96,
+          Container(
+            width: 64,
+            height: 64,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+            ),
             child: Text(
-              label,
+              initials.isEmpty ? '?' : initials,
               style: const TextStyle(
-                color: AppColors.muted,
-                fontWeight: FontWeight.w700,
+                color: Colors.white,
+                fontWeight: FontWeight.w900,
+                fontSize: 22,
               ),
             ),
           ),
+          const SizedBox(width: 14),
           Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(color: AppColors.ink),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  user.fullName,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 20,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  user.roleLabel,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.9),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    _HeaderChip(label: _languageLabel(user.languagePref)),
+                    if (user.phone != null) _HeaderChip(label: user.phone!),
+                    if (user.facilityName != null &&
+                        user.facilityName!.trim().isNotEmpty)
+                      _HeaderChip(label: user.facilityName!),
+                    if (user.wardLabel.isNotEmpty)
+                      _HeaderChip(label: user.wardLabel),
+                  ],
+                ),
+              ],
             ),
           ),
+          const BrandLogo(size: 42, showShadow: false, padding: 4),
         ],
       ),
     );
   }
+}
+
+class _HeaderChip extends StatelessWidget {
+  const _HeaderChip({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+}
+
+class _SettingsSection extends StatelessWidget {
+  const _SettingsSection({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+                color: AppColors.ink,
+              ),
+            ),
+          ),
+          ...children,
+          const SizedBox(height: 4),
+        ],
+      ),
+    );
+  }
+}
+
+class _SettingsTile extends StatelessWidget {
+  const _SettingsTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      onTap: onTap,
+      leading: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: AppColors.primary.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(icon, color: AppColors.primary, size: 20),
+      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+      subtitle: Text(subtitle, style: const TextStyle(color: AppColors.muted)),
+      trailing: onTap == null
+          ? null
+          : const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+    );
+  }
+}
+
+Future<void> _openEditProfile(BuildContext context, AuthUser user) async {
+  final name = TextEditingController(text: user.fullName);
+  final phone = TextEditingController(text: user.phone ?? '');
+  final email = TextEditingController(text: user.email ?? '');
+  var language = user.languagePref;
+  var saving = false;
+
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (context) {
+      return StatefulBuilder(
+        builder: (context, setModalState) {
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              20,
+              20,
+              20 + MediaQuery.of(context).viewInsets.bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Edit profile',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: name,
+                  decoration: const InputDecoration(labelText: 'Full name'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: phone,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(labelText: 'Phone'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: email,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: const InputDecoration(labelText: 'Email'),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  initialValue: language,
+                  decoration: const InputDecoration(labelText: 'Language'),
+                  items: _languageOptions
+                      .map(
+                        (item) => DropdownMenuItem(
+                          value: item.code,
+                          child: Text(item.label),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) {
+                    if (value != null) setModalState(() => language = value);
+                  },
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          setModalState(() => saving = true);
+                          final ok = await context.read<AuthController>().updateProfile(
+                                fullName: name.text.trim(),
+                                phone: phone.text.trim().isEmpty
+                                    ? null
+                                    : phone.text.trim(),
+                                email: email.text.trim().isEmpty
+                                    ? null
+                                    : email.text.trim(),
+                                languagePref: language,
+                              );
+                          if (!context.mounted) return;
+                          setModalState(() => saving = false);
+                          if (ok) {
+                            Navigator.pop(context);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Profile updated')),
+                            );
+                          } else {
+                            final err = context.read<AuthController>().error;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(err ?? 'Update failed')),
+                            );
+                          }
+                        },
+                  child: saving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Save changes'),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  name.dispose();
+  phone.dispose();
+  email.dispose();
+}
+
+Future<void> _openLanguagePicker(BuildContext context, AuthUser user) async {
+  final selected = await showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (context) {
+      return SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 18, 20, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Preferred language',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+            ..._languageOptions.map(
+              (item) => ListTile(
+                title: Text(item.label),
+                trailing: item.code == user.languagePref
+                    ? const Icon(Icons.check_rounded, color: AppColors.primary)
+                    : null,
+                onTap: () => Navigator.pop(context, item.code),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      );
+    },
+  );
+
+  if (selected == null || selected == user.languagePref || !context.mounted) {
+    return;
+  }
+
+  final ok = await context.read<AuthController>().updateProfile(
+        fullName: user.fullName,
+        phone: user.phone,
+        email: user.email,
+        languagePref: selected,
+      );
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        ok
+            ? 'Language set to ${_languageLabel(selected)}'
+            : (context.read<AuthController>().error ?? 'Update failed'),
+      ),
+    ),
+  );
+}
+
+Future<void> _openChangePin(BuildContext context) async {
+  final current = TextEditingController();
+  final next = TextEditingController();
+  final confirm = TextEditingController();
+  var saving = false;
+
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (context) {
+      return StatefulBuilder(
+        builder: (context, setModalState) {
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              20,
+              20,
+              20 + MediaQuery.of(context).viewInsets.bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Change PIN',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: current,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: const InputDecoration(
+                    labelText: 'Current PIN',
+                    counterText: '',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: next,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: const InputDecoration(
+                    labelText: 'New PIN',
+                    counterText: '',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: confirm,
+                  obscureText: true,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  decoration: const InputDecoration(
+                    labelText: 'Confirm new PIN',
+                    counterText: '',
+                  ),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          if (next.text.trim() != confirm.text.trim()) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('New PINs do not match')),
+                            );
+                            return;
+                          }
+                          setModalState(() => saving = true);
+                          final ok = await context.read<AuthController>().changePin(
+                                currentPin: current.text.trim(),
+                                newPin: next.text.trim(),
+                              );
+                          if (!context.mounted) return;
+                          setModalState(() => saving = false);
+                          if (ok) {
+                            Navigator.pop(context);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('PIN updated')),
+                            );
+                          } else {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  context.read<AuthController>().error ??
+                                      'PIN update failed',
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                  child: saving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Update PIN'),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  current.dispose();
+  next.dispose();
+  confirm.dispose();
+}
+
+Future<void> _openChangePassword(BuildContext context) async {
+  final current = TextEditingController();
+  final next = TextEditingController();
+  final confirm = TextEditingController();
+  var saving = false;
+
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (context) {
+      return StatefulBuilder(
+        builder: (context, setModalState) {
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              20,
+              20,
+              20 + MediaQuery.of(context).viewInsets.bottom,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Change password',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: current,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'Current password'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: next,
+                  obscureText: true,
+                  decoration: const InputDecoration(labelText: 'New password'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: confirm,
+                  obscureText: true,
+                  decoration:
+                      const InputDecoration(labelText: 'Confirm new password'),
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          if (next.text != confirm.text) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('New passwords do not match'),
+                              ),
+                            );
+                            return;
+                          }
+                          setModalState(() => saving = true);
+                          final ok =
+                              await context.read<AuthController>().changePassword(
+                                    currentPassword: current.text,
+                                    newPassword: next.text,
+                                  );
+                          if (!context.mounted) return;
+                          setModalState(() => saving = false);
+                          if (ok) {
+                            Navigator.pop(context);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('Password updated')),
+                            );
+                          } else {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  context.read<AuthController>().error ??
+                                      'Password update failed',
+                                ),
+                              ),
+                            );
+                          }
+                        },
+                  child: saving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Update password'),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    },
+  );
+
+  current.dispose();
+  next.dispose();
+  confirm.dispose();
+}
+
+void _showPrivacyNote(BuildContext context) {
+  showDialog<void>(
+    context: context,
+    builder: (context) {
+      return AlertDialog(
+        title: const Text('Privacy'),
+        content: const Text(
+          'Your triage, sickness, chat, and SOS reports are visible to your linked caregiver and authorized clinic staff so they can support you. '
+          'Do not share your PIN with anyone.',
+          style: TextStyle(height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      );
+    },
+  );
 }

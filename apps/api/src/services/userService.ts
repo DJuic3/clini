@@ -63,10 +63,21 @@ export async function getUserPermissions(
 }
 
 export async function toAuthUser(user: UserRow): Promise<AuthUser> {
-  const [roles, permissions, wardIds] = await Promise.all([
+  const [roles, permissions, caregiverWardIds] = await Promise.all([
     getUserRoles(user.id),
     getUserPermissions(user.id),
     getCaregiverWardIds(user.id),
+  ]);
+
+  const wardIds = roles.includes('caregiver')
+    ? caregiverWardIds
+    : user.ward_id
+      ? [user.ward_id]
+      : [];
+
+  const [facilityName, wardNames] = await Promise.all([
+    getFacilityName(user.facility_id),
+    getWardNames(wardIds),
   ]);
 
   return {
@@ -75,16 +86,38 @@ export async function toAuthUser(user: UserRow): Promise<AuthUser> {
     phone: user.phone,
     email: user.email,
     facilityId: user.facility_id,
-    wardIds: roles.includes('caregiver')
-      ? wardIds
-      : user.ward_id
-        ? [user.ward_id]
-        : [],
+    facilityName,
+    wardIds,
+    wardNames,
     languagePref: user.language_pref,
     mustChangePassword: Boolean(user.must_change_password),
     roles,
     permissions,
   };
+}
+
+async function getFacilityName(facilityId: number | null): Promise<string | null> {
+  if (!facilityId) return null;
+  const rows = await query<{ name: string }[]>(
+    `SELECT name FROM facilities WHERE id = :id LIMIT 1`,
+    { id: facilityId },
+  );
+  return rows[0]?.name || null;
+}
+
+async function getWardNames(wardIds: number[]): Promise<string[]> {
+  if (wardIds.length === 0) return [];
+  const placeholders = wardIds.map((_, i) => `:w${i}`).join(', ');
+  const params: Record<string, number> = {};
+  wardIds.forEach((id, i) => {
+    params[`w${i}`] = id;
+  });
+  const rows = await query<{ id: number; name: string }[]>(
+    `SELECT id, name FROM wards WHERE id IN (${placeholders})`,
+    params,
+  );
+  const byId = new Map(rows.map((row) => [row.id, row.name]));
+  return wardIds.map((id) => byId.get(id)).filter((name): name is string => Boolean(name));
 }
 
 export async function listUsers() {

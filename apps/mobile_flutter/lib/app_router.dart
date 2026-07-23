@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'services/auth_controller.dart';
 import 'screens/care_screens.dart';
+import 'screens/campaigns_screen.dart';
 import 'screens/chat_screen.dart';
 import 'screens/children_screen.dart';
 import 'screens/home_screen.dart';
@@ -13,6 +14,7 @@ import 'screens/profile_screen.dart';
 import 'screens/result_screen.dart';
 import 'screens/shell_screen.dart';
 import 'screens/triage_screen.dart';
+import 'screens/ward_detail_screen.dart';
 import 'theme/app_theme.dart';
 import 'widgets/brand_logo.dart';
 
@@ -135,6 +137,14 @@ GoRouter createRouter(AuthController auth) {
       GoRoute(
         path: '/notifications',
         builder: (context, state) => const NotificationsScreen(),
+      ),
+      GoRoute(
+        path: '/campaigns',
+        builder: (context, state) => const CampaignsScreen(),
+      ),
+      GoRoute(
+        path: '/ward',
+        builder: (context, state) => const WardDetailScreen(),
       ),
       GoRoute(
         path: '/triage',

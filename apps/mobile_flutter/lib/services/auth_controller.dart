@@ -62,7 +62,7 @@ class AuthController extends ChangeNotifier {
     } catch (_) {
       error =
           'Unable to reach the API at ${AppConfig.apiBaseUrl}. '
-          'On a phone use Wi‑Fi to your Mac, or run: adb reverse tcp:4000 tcp:4000';
+          'Check that the server is online and port ${AppConfig.serverPort} is reachable.';
       notifyListeners();
       return false;
     }

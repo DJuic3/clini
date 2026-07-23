@@ -20,7 +20,7 @@ class CareHubScreen extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         children: [
           const Text(
-            'Get help quickly, report how you feel, or make a confidential safety report.',
+            'Emergency help and confidential safety support. Use Home for sickness, chat, and alerts.',
             style: TextStyle(color: AppColors.muted, height: 1.4),
           ),
           const SizedBox(height: 16),
@@ -28,19 +28,6 @@ class CareHubScreen extends StatelessWidget {
             const SosButton(),
             const SizedBox(height: 10),
           ],
-          if (user?.canCreateEncounter == true)
-            _CareTile(
-              icon: Icons.monitor_heart_outlined,
-              title: 'Record sickness',
-              subtitle: 'Log symptoms and get a risk assessment',
-              onTap: () => context.push('/care/sickness'),
-            ),
-          _CareTile(
-            icon: Icons.notifications_outlined,
-            title: 'Notifications',
-            subtitle: 'Alerts from caregivers and clinic',
-            onTap: () => context.push('/notifications'),
-          ),
           if (user?.canReportIncident == true) ...[
             _CareTile(
               icon: Icons.support_agent,
@@ -56,13 +43,6 @@ class CareHubScreen extends StatelessWidget {
               onTap: () => context.push('/care/abuse'),
             ),
           ],
-          if (user?.canCreateEncounter == true)
-            _CareTile(
-              icon: Icons.medical_services_outlined,
-              title: 'Full triage assessment',
-              subtitle: 'Maternal or under-5 symptom checklist',
-              onTap: () => context.push('/triage'),
-            ),
         ],
       ),
     );

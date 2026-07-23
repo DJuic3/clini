@@ -33,6 +33,8 @@ const ICONS: Record<string, string> = {
   wards: '◫',
   models: '◈',
   audit: '◷',
+  banners: '▣',
+  campaigns: '⚑',
   settings: '◇',
 };
 

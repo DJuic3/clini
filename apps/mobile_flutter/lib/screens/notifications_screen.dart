@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../models/models.dart';
 import '../services/api_client.dart';
+import '../services/app_preferences.dart';
 import '../theme/app_theme.dart';
 import 'shell_screen.dart';
 
@@ -208,46 +209,52 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 }
 
 Future<void> showSosConfirmDialog(BuildContext context) async {
+  final prefs = context.read<AppPreferences>();
   final noteController = TextEditingController();
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) {
-      return AlertDialog(
-        title: const Text('Send SOS?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'This immediately alerts your linked caregiver and clinic nurses.',
-              style: TextStyle(height: 1.4),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: noteController,
-              maxLines: 3,
-              decoration: const InputDecoration(
-                hintText: 'Optional note (location, what happened)',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Send SOS'),
-          ),
-        ],
-      );
-    },
-  );
+  var confirmed = !prefs.confirmSos;
 
-  if (confirmed != true || !context.mounted) {
+  if (prefs.confirmSos) {
+    confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) {
+            return AlertDialog(
+              title: const Text('Send SOS?'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'This immediately alerts your linked caregiver and clinic nurses.',
+                    style: TextStyle(height: 1.4),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: noteController,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      hintText: 'Optional note (location, what happened)',
+                    ),
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Send SOS'),
+                ),
+              ],
+            );
+          },
+        ) ??
+        false;
+  }
+
+  if (!confirmed || !context.mounted) {
     noteController.dispose();
     return;
   }
@@ -350,12 +357,14 @@ class NotificationBellButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final enabled = context.watch<AppPreferences>().notificationsEnabled;
+    final count = enabled ? unread : 0;
     return IconButton(
       tooltip: 'Notifications',
       onPressed: () => context.push('/notifications'),
       icon: Badge(
-        isLabelVisible: unread > 0,
-        label: Text(unread > 9 ? '9+' : '$unread'),
+        isLabelVisible: count > 0,
+        label: Text(count > 9 ? '9+' : '$count'),
         child: const Icon(Icons.notifications_outlined),
       ),
     );

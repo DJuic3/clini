@@ -4,7 +4,8 @@
   "private": true,
   "description": "Flutter mobile app for mothers and caregivers",
   "scripts": {
-    "start": "adb reverse tcp:4000 tcp:4000 >/dev/null 2>&1 || true; flutter run --dart-define=API_BASE_URL=http://127.0.0.1:4000",
+    "start": "flutter run --dart-define=API_BASE_URL=http://63.23.132.106:82/backend",
+    "start:local": "adb reverse tcp:4000 tcp:4000 >/dev/null 2>&1 || true; flutter run --dart-define=API_BASE_URL=http://127.0.0.1:4000",
     "start:lan": "flutter run --dart-define=API_BASE_URL=http://$(ipconfig getifaddr en0):4000",
     "analyze": "dart analyze lib",
     "adb:forward": "adb reverse tcp:4000 tcp:4000"

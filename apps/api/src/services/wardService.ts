@@ -53,19 +53,24 @@ export async function getWardDetail(id: number) {
   const ward = await getWard(id);
   if (!ward) return null;
 
-  const [caregivers, patients] = await Promise.all([
+  const [caregivers, patients, staff, activities] = await Promise.all([
     query<
       Array<{
         id: number;
         full_name: string;
         phone: string | null;
         email: string | null;
+        roles: string | null;
       }>
     >(
-      `SELECT u.id, u.full_name, u.phone, u.email
+      `SELECT u.id, u.full_name, u.phone, u.email,
+              GROUP_CONCAT(DISTINCT r.code) AS roles
        FROM caregiver_wards cw
        JOIN users u ON u.id = cw.user_id
+       LEFT JOIN user_roles ur ON ur.user_id = u.id
+       LEFT JOIN roles r ON r.id = ur.role_id
        WHERE cw.ward_id = :wardId AND u.is_active = 1
+       GROUP BY u.id, u.full_name, u.phone, u.email
        ORDER BY u.full_name`,
       { wardId: id },
     ),
@@ -85,9 +90,119 @@ export async function getWardDetail(id: number) {
        ORDER BY u.full_name`,
       { wardId: id },
     ),
+    query<
+      Array<{
+        id: number;
+        full_name: string;
+        phone: string | null;
+        email: string | null;
+        roles: string | null;
+      }>
+    >(
+      `SELECT u.id, u.full_name, u.phone, u.email,
+              GROUP_CONCAT(DISTINCT r.code) AS roles
+       FROM users u
+       JOIN user_roles ur ON ur.user_id = u.id
+       JOIN roles r ON r.id = ur.role_id
+       WHERE u.ward_id = :wardId
+         AND u.is_active = 1
+         AND r.code IN ('nurse_doctor', 'employee_staff', 'admin')
+       GROUP BY u.id, u.full_name, u.phone, u.email
+       ORDER BY u.full_name`,
+      { wardId: id },
+    ),
+    listWardActivities(id),
   ]);
 
-  return { ward, caregivers, patients };
+  return {
+    ward,
+    caregivers,
+    patients,
+    staff,
+    activities,
+  };
+}
+
+export async function listWardActivities(wardId: number) {
+  const [campaigns, incidents] = await Promise.all([
+    query<
+      Array<{
+        id: number;
+        title: string;
+        summary: string | null;
+        category: string;
+        location: string | null;
+        starts_at: Date | string | null;
+        ends_at: Date | string | null;
+        cta_label: string | null;
+        link_url: string | null;
+      }>
+    >(
+      `SELECT id, title, summary, category, location, starts_at, ends_at, cta_label, link_url
+       FROM campaigns
+       WHERE is_active = 1
+         AND (ward_id = :wardId OR ward_id IS NULL)
+         AND (starts_at IS NULL OR starts_at <= DATE_ADD(NOW(), INTERVAL 60 DAY))
+         AND (ends_at IS NULL OR ends_at >= NOW())
+       ORDER BY
+         CASE WHEN ward_id = :wardId THEN 0 ELSE 1 END,
+         sort_order ASC,
+         COALESCE(starts_at, created_at) ASC
+       LIMIT 12`,
+      { wardId },
+    ),
+    query<
+      Array<{
+        id: number;
+        title: string;
+        category: string;
+        severity: string;
+        status: string;
+        created_at: Date | string;
+      }>
+    >(
+      `SELECT i.id, i.title, i.category, i.severity, i.status, i.created_at
+       FROM incidents i
+       JOIN users u ON u.id = i.created_by
+       WHERE u.ward_id = :wardId
+       ORDER BY i.created_at DESC
+       LIMIT 8`,
+      { wardId },
+    ),
+  ]);
+
+  return [
+    ...campaigns.map((row) => ({
+      id: `campaign-${row.id}`,
+      type: 'campaign' as const,
+      title: row.title,
+      summary: row.summary,
+      category: row.category,
+      location: row.location,
+      startsAt: row.starts_at,
+      endsAt: row.ends_at,
+      ctaLabel: row.cta_label,
+      linkUrl: row.link_url,
+      severity: null,
+      status: null,
+      createdAt: row.starts_at,
+    })),
+    ...incidents.map((row) => ({
+      id: `incident-${row.id}`,
+      type: 'incident' as const,
+      title: row.title,
+      summary: null,
+      category: row.category,
+      location: null,
+      startsAt: null,
+      endsAt: null,
+      ctaLabel: null,
+      linkUrl: null,
+      severity: row.severity,
+      status: row.status,
+      createdAt: row.created_at,
+    })),
+  ];
 }
 
 export async function createWard(input: {

@@ -111,8 +111,8 @@ class ApiClient {
 
   String _networkMessage(String detail) {
     return 'Cannot reach the CliniVoice API at ${AppConfig.apiBaseUrl}. '
-        'Make sure the API is running, then on a USB phone run: '
-        'adb reverse tcp:4000 tcp:4000';
+        'Make sure the API and web admin are running on the server, '
+        'and that port ${AppConfig.serverPort} is open.';
   }
 
   String _formatError(Object? error, int statusCode) {
@@ -294,6 +294,25 @@ class ApiClient {
   Future<int> unreadNotifications() async {
     final data = await request('/notifications/summary');
     return (data['unread'] as num?)?.toInt() ?? 0;
+  }
+
+  Future<List<AdBanner>> listActiveBanners({String placement = 'home'}) async {
+    final data = await request('/banners/active?placement=$placement');
+    return (data['banners'] as List<dynamic>? ?? const [])
+        .map((row) => AdBanner.fromJson(row as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<Campaign>> listActiveCampaigns() async {
+    final data = await request('/campaigns/active');
+    return (data['campaigns'] as List<dynamic>? ?? const [])
+        .map((row) => Campaign.fromJson(row as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<WardOverview> getMyWard() async {
+    final data = await request('/wards/mine');
+    return WardOverview.fromJson(data);
   }
 
   Future<AuthUser> updateProfile({

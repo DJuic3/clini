@@ -7,6 +7,33 @@ import '../services/api_client.dart';
 import '../theme/app_theme.dart';
 import 'shell_screen.dart';
 
+String formatChatTime(String? raw) {
+  if (raw == null || raw.trim().isEmpty) return '';
+  final parsed = DateTime.tryParse(raw);
+  if (parsed == null) {
+    return raw.split('.').first.replaceFirst('T', ' ');
+  }
+  final local = parsed.toLocal();
+  final now = DateTime.now();
+  final hh = local.hour.toString().padLeft(2, '0');
+  final mm = local.minute.toString().padLeft(2, '0');
+  final time = '$hh:$mm';
+
+  final sameDay =
+      local.year == now.year && local.month == now.month && local.day == now.day;
+  if (sameDay) return time;
+
+  final yesterday = now.subtract(const Duration(days: 1));
+  final isYesterday = local.year == yesterday.year &&
+      local.month == yesterday.month &&
+      local.day == yesterday.day;
+  if (isYesterday) return 'Yesterday $time';
+
+  final dd = local.day.toString().padLeft(2, '0');
+  final mo = local.month.toString().padLeft(2, '0');
+  return '$dd/$mo/${local.year} $time';
+}
+
 class ChatListScreen extends StatefulWidget {
   const ChatListScreen({super.key});
 
@@ -103,21 +130,35 @@ class _ChatListScreenState extends State<ChatListScreen> {
                   ),
                   const SizedBox(height: 8),
                   ...data.conversations.map(
-                    (c) => Card(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      child: ListTile(
-                        leading: const CircleAvatar(
-                          child: Icon(Icons.person_outline),
+                    (c) {
+                      final timeLabel = formatChatTime(c.lastMessageAt);
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        child: ListTile(
+                          leading: const CircleAvatar(
+                            child: Icon(Icons.person_outline),
+                          ),
+                          title: Text(
+                            c.partnerName,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(c.lastBody ?? 'No messages yet'),
+                          trailing: timeLabel.isEmpty
+                              ? null
+                              : Text(
+                                  timeLabel,
+                                  style: const TextStyle(
+                                    color: AppColors.muted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                          onTap: () => context.push(
+                            '/chat/${c.id}',
+                            extra: c.partnerName,
+                          ),
                         ),
-                        title: Text(
-                          c.partnerName,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Text(c.lastBody ?? 'No messages yet'),
-                        onTap: () =>
-                            context.push('/chat/${c.id}', extra: c.partnerName),
-                      ),
-                    ),
+                      );
+                    },
                   ),
                   const SizedBox(height: 16),
                 ],
@@ -259,37 +300,59 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                         itemCount: _messages.length,
                         itemBuilder: (context, index) {
                           final message = _messages[index];
+                          final timeLabel = formatChatTime(message.createdAt);
+                          final bubbleColor = message.mine
+                              ? AppColors.primary
+                              : Colors.white;
+                          final textColor =
+                              message.mine ? Colors.white : AppColors.ink;
+                          final timeColor = message.mine
+                              ? Colors.white.withValues(alpha: 0.78)
+                              : AppColors.muted;
                           return Align(
                             alignment: message.mine
                                 ? Alignment.centerRight
                                 : Alignment.centerLeft,
                             child: Container(
                               margin: const EdgeInsets.only(bottom: 8),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              ),
+                              padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
                               constraints: BoxConstraints(
                                 maxWidth:
                                     MediaQuery.of(context).size.width * 0.78,
                               ),
                               decoration: BoxDecoration(
-                                color: message.mine
-                                    ? AppColors.primary
-                                    : Colors.white,
+                                color: bubbleColor,
                                 borderRadius: BorderRadius.circular(16),
                                 border: message.mine
                                     ? null
                                     : Border.all(color: AppColors.border),
                               ),
-                              child: Text(
-                                message.body,
-                                style: TextStyle(
-                                  color: message.mine
-                                      ? Colors.white
-                                      : AppColors.ink,
-                                  height: 1.35,
-                                ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Align(
+                                    alignment: message.mine
+                                        ? Alignment.centerRight
+                                        : Alignment.centerLeft,
+                                    child: Text(
+                                      message.body,
+                                      style: TextStyle(
+                                        color: textColor,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                  ),
+                                  if (timeLabel.isNotEmpty) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      timeLabel,
+                                      style: TextStyle(
+                                        color: timeColor,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                           );

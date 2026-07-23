@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/models.dart';
 import '../services/api_client.dart';
 import '../services/auth_controller.dart';
 import '../theme/app_theme.dart';
+import 'campaigns_screen.dart';
 import 'notifications_screen.dart';
 import 'shell_screen.dart';
 
@@ -40,12 +44,20 @@ class _HomeScreenState extends State<HomeScreen> {
         : Future.value(<CarePartner>[]);
     final unreadFuture =
         api.unreadNotifications().then((v) => v, onError: (_) => 0);
+    final bannersFuture = api
+        .listActiveBanners(placement: 'home')
+        .then((v) => v, onError: (_) => <AdBanner>[]);
+    final campaignsFuture = api
+        .listActiveCampaigns()
+        .then((v) => v, onError: (_) => <Campaign>[]);
 
     final results = await Future.wait([
       childrenFuture,
       encountersFuture,
       partnersFuture,
       unreadFuture,
+      bannersFuture,
+      campaignsFuture,
     ]);
 
     return _DashboardData(
@@ -53,6 +65,8 @@ class _HomeScreenState extends State<HomeScreen> {
       encounters: results[1] as List<EncounterSummary>,
       partners: results[2] as List<CarePartner>,
       unread: results[3] as int,
+      banners: results[4] as List<AdBanner>,
+      campaigns: results[5] as List<Campaign>,
     );
   }
 
@@ -116,6 +130,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 16),
                   const SosButton(),
                 ],
+                if (user.facilityName != null || user.wardLabel.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  _ClinicInfoCard(user: user),
+                ],
                 const SizedBox(height: 18),
                 if (snapshot.connectionState != ConnectionState.done)
                   const Padding(
@@ -123,6 +141,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Center(child: CircularProgressIndicator()),
                   )
                 else ...[
+                  if ((data?.banners ?? const []).isNotEmpty) ...[
+                    _AdBannerCarousel(banners: data!.banners),
+                    const SizedBox(height: 18),
+                  ],
                   _StatRow(
                     unread: data?.unread ?? 0,
                     childrenCount: data?.children.length ?? 0,
@@ -140,37 +162,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const SizedBox(height: 10),
                   _QuickActions(user: user),
-                  if (user.isMother) ...[
+                  if ((data?.campaigns ?? const []).isNotEmpty) ...[
                     const SizedBox(height: 22),
-                    _SectionHeader(
-                      title: 'My children',
-                      actionLabel: 'See all',
-                      onAction: () => context.go('/children'),
-                    ),
-                    const SizedBox(height: 8),
-                    if ((data?.children ?? const []).isEmpty)
-                      const _EmptyHint(
-                        text:
-                            'No child profile linked yet. Ask your clinic or caregiver to link your child.',
-                      )
-                    else
-                      ...data!.children.take(2).map(
-                            (child) => _ChildCard(
-                              child: child,
-                              onTap: () =>
-                                  context.push('/children/${child.id}'),
-                            ),
-                          ),
+                    _CampaignSection(campaigns: data!.campaigns),
                   ],
-                  const SizedBox(height: 22),
-                  const _SectionHeader(title: 'Recent assessments'),
-                  const SizedBox(height: 8),
-                  if ((data?.encounters ?? const []).isEmpty)
-                    const _EmptyHint(
-                      text: 'No triage assessments yet. Use Record sickness when you feel unwell.',
-                    )
-                  else
-                    ...data!.encounters.take(4).map(_EncounterTile.new),
                 ],
               ],
             );
@@ -187,12 +182,16 @@ class _DashboardData {
     required this.encounters,
     required this.partners,
     required this.unread,
+    required this.banners,
+    required this.campaigns,
   });
 
   final List<ChildSummary> children;
   final List<EncounterSummary> encounters;
   final List<CarePartner> partners;
   final int unread;
+  final List<AdBanner> banners;
+  final List<Campaign> campaigns;
 }
 
 class _StatRow extends StatelessWidget {
@@ -227,6 +226,340 @@ class _StatRow extends StatelessWidget {
         Expanded(
           child: _StatCard(label: 'Checks', value: '$encountersCount'),
         ),
+      ],
+    );
+  }
+}
+
+class _ClinicInfoCard extends StatelessWidget {
+  const _ClinicInfoCard({required this.user});
+
+  final AuthUser user;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Your clinic',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (user.facilityName != null && user.facilityName!.trim().isNotEmpty)
+            _ClinicInfoRow(
+              icon: Icons.local_hospital_outlined,
+              label: 'Facility',
+              value: user.facilityName!,
+            ),
+          if (user.wardLabel.isNotEmpty) ...[
+            if (user.facilityName != null) const SizedBox(height: 8),
+            _ClinicInfoRow(
+              icon: Icons.map_outlined,
+              label: user.wardNames.length > 1 ? 'Wards' : 'Ward',
+              value: user.wardLabel,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ClinicInfoRow extends StatelessWidget {
+  const _ClinicInfoRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 18, color: AppColors.primary),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  color: AppColors.muted,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: const TextStyle(
+                  color: AppColors.ink,
+                  fontWeight: FontWeight.w700,
+                  height: 1.3,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AdBannerCarousel extends StatefulWidget {
+  const _AdBannerCarousel({required this.banners});
+
+  final List<AdBanner> banners;
+
+  @override
+  State<_AdBannerCarousel> createState() => _AdBannerCarouselState();
+}
+
+class _AdBannerCarouselState extends State<_AdBannerCarousel> {
+  final _controller = PageController();
+  Timer? _autoPlay;
+  int _page = 0;
+
+  List<AdBanner> get _imageBanners => widget.banners
+      .where((b) => b.imageUrl != null && b.imageUrl!.trim().isNotEmpty)
+      .toList();
+
+  bool get _canSlide => _imageBanners.length > 1;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _startAutoPlay());
+  }
+
+  @override
+  void didUpdateWidget(covariant _AdBannerCarousel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.banners != widget.banners) {
+      _page = 0;
+      if (_controller.hasClients) {
+        _controller.jumpToPage(0);
+      }
+      _startAutoPlay();
+    }
+  }
+
+  @override
+  void dispose() {
+    _autoPlay?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _startAutoPlay() {
+    _autoPlay?.cancel();
+    if (!_canSlide || !mounted) return;
+    _autoPlay = Timer.periodic(const Duration(seconds: 3), (_) => _goNext());
+  }
+
+  void _goNext() {
+    final banners = _imageBanners;
+    if (!mounted || !_controller.hasClients || banners.length < 2) return;
+    final next = (_page + 1) % banners.length;
+    _controller.animateToPage(
+      next,
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeInOut,
+    );
+  }
+
+  Future<void> _openLink(String? raw) async {
+    if (raw == null || raw.trim().isEmpty) return;
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null) return;
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final banners = _imageBanners;
+    if (banners.isEmpty) return const SizedBox.shrink();
+
+    final canSlide = banners.length > 1;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'For you',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+            if (canSlide)
+              Text(
+                '${_page + 1}/${banners.length}',
+                style: const TextStyle(
+                  color: AppColors.muted,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        AspectRatio(
+          aspectRatio: 16 / 7.2,
+          child: PageView.builder(
+            controller: _controller,
+            itemCount: banners.length,
+            physics: canSlide
+                ? const PageScrollPhysics()
+                : const NeverScrollableScrollPhysics(),
+            onPageChanged: (index) {
+              setState(() => _page = index);
+              _startAutoPlay();
+            },
+            itemBuilder: (context, index) {
+              final banner = banners[index];
+              final hasLink =
+                  banner.linkUrl != null && banner.linkUrl!.trim().isNotEmpty;
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 1),
+                child: Material(
+                  color: const Color(0xFFE2E8F0),
+                  borderRadius: BorderRadius.circular(18),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: hasLink ? () => _openLink(banner.linkUrl) : null,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.network(
+                          banner.imageUrl!,
+                          fit: BoxFit.cover,
+                          alignment: Alignment.center,
+                          loadingBuilder: (context, child, progress) {
+                            if (progress == null) return child;
+                            return Container(
+                              color: const Color(0xFFE2E8F0),
+                              alignment: Alignment.center,
+                              child: const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              ),
+                            );
+                          },
+                          errorBuilder: (_, _, _) => Container(
+                            color: AppColors.primaryDark,
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.all(16),
+                            child: Text(
+                              banner.title,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (hasLink || banner.title.trim().isNotEmpty)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: Container(
+                              padding: const EdgeInsets.fromLTRB(14, 28, 14, 12),
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Colors.transparent,
+                                    Colors.black.withValues(alpha: 0.55),
+                                  ],
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      banner.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                  if (hasLink) ...[
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      banner.ctaLabel?.trim().isNotEmpty == true
+                                          ? banner.ctaLabel!
+                                          : 'Open',
+                                      style: const TextStyle(
+                                        color: Color(0xFF99F6E4),
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        if (canSlide) ...[
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(banners.length, (index) {
+              final active = index == _page;
+              return AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: active ? 18 : 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  color: active
+                      ? AppColors.primary
+                      : AppColors.primary.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              );
+            }),
+          ),
+        ],
       ],
     );
   }
@@ -275,390 +608,161 @@ class _QuickActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final showSickness = user.canCreateEncounter || user.isMother;
-    final showHelp = user.canReportIncident || user.isMother;
-    final showChat = user.canMessage || user.isMother || user.isCaregiver;
-    final showSafety = user.canReportIncident || user.isMother;
-    final showPatients = user.canReadPatients || user.isCaregiver;
-
-    final secondary = <_ActionSpec>[
-      if (user.isMother)
-        _ActionSpec(
-          icon: Icons.sos_rounded,
-          title: 'SOS',
-          subtitle: 'Emergency alert',
-          color: AppColors.danger,
-          onTap: () => showSosConfirmDialog(context),
-        ),
-      if (showHelp)
-        _ActionSpec(
-          icon: Icons.support_agent_rounded,
-          title: 'Request help',
-          subtitle: 'Alert your caregiver',
+    final actions = <_IconAction>[
+      if (user.canCreateEncounter || user.isMother)
+        _IconAction(
+          icon: Icons.monitor_heart_rounded,
+          label: 'Sickness',
           color: AppColors.primary,
-          onTap: () => context.push('/care/assistance'),
+          onTap: () => context.push('/care/sickness'),
         ),
-      if (showChat)
-        _ActionSpec(
+      if (user.canMessage || user.isMother || user.isCaregiver)
+        _IconAction(
           icon: Icons.forum_rounded,
-          title: 'Care chat',
-          subtitle: 'Message your care team',
+          label: 'Chat',
           color: const Color(0xFF0E7490),
           onTap: () => context.go('/chat'),
         ),
-      _ActionSpec(
+      _IconAction(
         icon: Icons.notifications_active_rounded,
-        title: 'Alerts',
-        subtitle: 'View notifications',
+        label: 'Alerts',
         color: AppColors.warn,
         onTap: () => context.push('/notifications'),
       ),
-      if (showSafety)
-        _ActionSpec(
-          icon: Icons.shield_rounded,
-          title: 'Safety report',
-          subtitle: 'Confidential support',
-          color: AppColors.danger,
-          onTap: () => context.push('/care/abuse'),
-        ),
       if (user.isMother)
-        _ActionSpec(
-          icon: Icons.child_care_rounded,
-          title: 'My child',
-          subtitle: 'View child records',
+        _IconAction(
+          icon: Icons.map_outlined,
+          label: 'Ward',
           color: const Color(0xFF047857),
-          onTap: () => context.go('/children'),
-        ),
-      if (showSickness)
-        _ActionSpec(
-          icon: Icons.medical_services_rounded,
-          title: 'Full triage',
-          subtitle: 'Symptom checklist',
-          color: AppColors.warn,
-          onTap: () => context.push('/triage'),
-        ),
-      if (showPatients)
-        _ActionSpec(
+          onTap: () => context.push('/ward'),
+        )
+      else if (user.canReadPatients || user.isCaregiver)
+        _IconAction(
           icon: Icons.groups_rounded,
-          title: 'Ward patients',
-          subtitle: 'Mothers in your wards',
+          label: 'Patients',
           color: AppColors.primaryDark,
           onTap: () => context.push('/patients'),
+        )
+      else if (user.canReportIncident)
+        _IconAction(
+          icon: Icons.support_agent_rounded,
+          label: 'Help',
+          color: AppColors.primaryDark,
+          onTap: () => context.push('/care/assistance'),
         ),
-    ];
+    ].take(4).toList();
 
-    return Column(
+    if (actions.isEmpty) return const SizedBox.shrink();
+
+    return Row(
       children: [
-        if (showSickness) ...[
-          _FeaturedAction(
-            icon: Icons.monitor_heart_rounded,
-            title: 'Record sickness',
-            subtitle: 'Log symptoms and get a quick risk check',
-            onTap: () => context.push('/care/sickness'),
-          ),
-          const SizedBox(height: 10),
+        for (var i = 0; i < actions.length; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(child: _QuickIconButton(action: actions[i])),
         ],
-        if (secondary.isNotEmpty)
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: secondary.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 1.35,
-            ),
-            itemBuilder: (context, index) {
-              final action = secondary[index];
-              return _ActionTile(action: action);
-            },
-          ),
       ],
     );
   }
 }
 
-class _ActionSpec {
-  const _ActionSpec({
+class _IconAction {
+  const _IconAction({
     required this.icon,
-    required this.title,
-    required this.subtitle,
+    required this.label,
     required this.color,
     required this.onTap,
   });
 
   final IconData icon;
-  final String title;
-  final String subtitle;
+  final String label;
   final Color color;
   final VoidCallback onTap;
 }
 
-class _FeaturedAction extends StatelessWidget {
-  const _FeaturedAction({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
+class _QuickIconButton extends StatelessWidget {
+  const _QuickIconButton({required this.action});
 
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
+  final _IconAction action;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: onTap,
-        child: Ink(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF0F766E), Color(0xFF0B5F59)],
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.28),
-                blurRadius: 18,
-                offset: const Offset(0, 8),
+    return InkWell(
+      onTap: action.onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: action.color.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: action.color.withValues(alpha: 0.18),
+                ),
               ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
-            child: Row(
-              children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Icon(icon, color: Colors.white, size: 28),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 17,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        subtitle,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.88),
-                          height: 1.3,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(
-                  Icons.arrow_forward_rounded,
-                  color: Colors.white.withValues(alpha: 0.9),
-                ),
-              ],
+              child: Icon(action.icon, color: action.color, size: 22),
             ),
-          ),
+            const SizedBox(height: 6),
+            Text(
+              action.label,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.ink,
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _ActionTile extends StatelessWidget {
-  const _ActionTile({required this.action});
 
-  final _ActionSpec action;
 
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: action.onTap,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 14, 12, 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppColors.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: action.color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(action.icon, color: action.color, size: 20),
-              ),
-              const Spacer(),
-              Text(
-                action.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.ink,
-                  fontSize: 14,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                action.subtitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.muted,
-                  fontSize: 11.5,
-                  height: 1.25,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
+class _CampaignSection extends StatelessWidget {
+  const _CampaignSection({required this.campaigns});
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({
-    required this.title,
-    this.actionLabel,
-    this.onAction,
-  });
-
-  final String title;
-  final String? actionLabel;
-  final VoidCallback? onAction;
+  final List<Campaign> campaigns;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final preview = campaigns.take(2).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Text(
-            title,
-            style: const TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 16,
-              color: AppColors.ink,
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Campaigns',
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                  color: AppColors.ink,
+                ),
+              ),
             ),
-          ),
+            TextButton(
+              onPressed: () => context.push('/campaigns'),
+              child: const Text('View all'),
+            ),
+          ],
         ),
-        if (actionLabel != null && onAction != null)
-          TextButton(onPressed: onAction, child: Text(actionLabel!)),
+        const Text(
+          'Clean-ups, conferences, and community events near you.',
+          style: TextStyle(color: AppColors.muted, height: 1.35),
+        ),
+        const SizedBox(height: 12),
+        ...preview.map((campaign) => CampaignCard(campaign: campaign)),
       ],
-    );
-  }
-}
-
-class _EmptyHint extends StatelessWidget {
-  const _EmptyHint({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Text(text, style: const TextStyle(color: AppColors.muted, height: 1.4)),
-    );
-  }
-}
-
-class _ChildCard extends StatelessWidget {
-  const _ChildCard({required this.child, required this.onTap});
-
-  final ChildSummary child;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        onTap: onTap,
-        leading: CircleAvatar(
-          backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-          child: const Icon(Icons.child_care, color: AppColors.primary),
-        ),
-        title: Text(child.fullName, style: const TextStyle(fontWeight: FontWeight.w800)),
-        subtitle: Text(
-          [
-            if (child.ageYears != null) '${child.ageYears} yrs',
-            if (child.sex != null) child.sex!,
-            if (child.facilityName != null) child.facilityName!,
-          ].join(' · '),
-        ),
-        trailing: const Icon(Icons.chevron_right),
-      ),
-    );
-  }
-}
-
-class _EncounterTile extends StatelessWidget {
-  const _EncounterTile(this.encounter);
-
-  final EncounterSummary encounter;
-
-  @override
-  Widget build(BuildContext context) {
-    final risk = encounter.riskLevel ?? '—';
-    final color = switch (risk) {
-      'high' => AppColors.danger,
-      'medium' => AppColors.warn,
-      'low' => AppColors.ok,
-      _ => AppColors.muted,
-    };
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        title: Text(
-          '${encounter.encounterType} triage',
-          style: const TextStyle(fontWeight: FontWeight.w700),
-        ),
-        subtitle: Text(
-          [
-            encounter.patientName,
-            if (encounter.startedAt != null)
-              encounter.startedAt!.split('.').first.replaceFirst('T', ' '),
-          ].join(' · '),
-        ),
-        trailing: Text(
-          risk.toUpperCase(),
-          style: TextStyle(fontWeight: FontWeight.w800, color: color),
-        ),
-      ),
     );
   }
 }
