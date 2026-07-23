@@ -68,22 +68,20 @@ class ApiClient {
     try {
       late http.Response response;
       final uri = _uri(path);
-      switch (method) {
-        case 'POST':
-          response = await _http.post(
+      final future = switch (method) {
+        'POST' => _http.post(
             uri,
             headers: headers,
             body: body == null ? null : jsonEncode(body),
-          );
-        case 'PATCH':
-          response = await _http.patch(
+          ),
+        'PATCH' => _http.patch(
             uri,
             headers: headers,
             body: body == null ? null : jsonEncode(body),
-          );
-        default:
-          response = await _http.get(uri, headers: headers);
-      }
+          ),
+        _ => _http.get(uri, headers: headers),
+      };
+      response = await future.timeout(const Duration(seconds: 15));
 
       final decoded = response.body.isEmpty
           ? <String, dynamic>{}
@@ -100,7 +98,9 @@ class ApiClient {
       throw ApiException(_networkMessage(err.message));
     } catch (err) {
       final text = err.toString();
-      if (text.contains('SocketException') ||
+      if (text.contains('TimeoutException') ||
+          text.contains('timed out') ||
+          text.contains('SocketException') ||
           text.contains('Connection refused') ||
           text.contains('Failed host lookup')) {
         throw ApiException(_networkMessage(text));

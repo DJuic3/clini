@@ -6,7 +6,7 @@ Mother / caregiver app for PIN login, symptom triage, ward patients (caregivers)
 
 By default the app talks to the production server API:
 
-`http://63.23.132.106:82/backend`
+`http://64.23.132.106:82/backend`
 
 (nginx port **82** → Next.js `/backend` proxy → API `:4000`)
 

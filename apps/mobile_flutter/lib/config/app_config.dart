@@ -9,7 +9,7 @@
 /// - Mac LAN:
 ///   `--dart-define=API_BASE_URL=http://<lan-ip>:4000`
 class AppConfig {
-  static const serverHost = '63.23.132.106';
+  static const serverHost = '64.23.132.106';
   static const serverPort = 82;
 
   /// Public API base (nginx :82 → Next.js `/backend` → API :4000).
