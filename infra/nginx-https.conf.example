@@ -1,0 +1,67 @@
+# HTTPS reverse proxy for CliniVoice web admin (nginx + Let's Encrypt).
+#
+# Prerequisites:
+#   1. A domain name (e.g. admin.example.com) with an A record -> your server IP.
+#      Let's Encrypt does not issue normal certs for bare IP addresses.
+#   2. Ports 80 and 443 open in your cloud firewall / security group.
+#   3. Next.js admin running locally on 127.0.0.1:3000
+#
+# Quick setup (Ubuntu/Debian):
+#   sudo apt update
+#   sudo apt install -y nginx certbot python3-certbot-nginx
+#   sudo cp infra/nginx-https.conf.example /etc/nginx/sites-available/clinivoice-admin
+#   # Edit server_name to your real domain
+#   sudo ln -sf /etc/nginx/sites-available/clinivoice-admin /etc/nginx/sites-enabled/
+#   sudo nginx -t && sudo systemctl reload nginx
+#   sudo certbot --nginx -d admin.example.com
+#
+# After HTTPS works, update project .env:
+#   WEB_ADMIN_URL=https://admin.example.com
+# Then rebuild admin: npm run build:admin
+
+# HTTP — used for Let's Encrypt challenges; certbot can add redirect to HTTPS.
+server {
+    listen 80;
+    server_name admin.example.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+
+# HTTPS — certbot will fill ssl_certificate paths after you run it.
+server {
+    listen 443 ssl http2;
+    server_name admin.example.com;
+
+    # certbot --nginx adds these lines automatically:
+    # ssl_certificate /etc/letsencrypt/live/admin.example.com/fullchain.pem;
+    # ssl_certificate_key /etc/letsencrypt/live/admin.example.com/privkey.pem;
+    # include /etc/letsencrypt/options-ssl-nginx.conf;
+    # ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    client_max_body_size 10m;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+}
+
+# Optional: keep old port 82 and redirect to HTTPS
+# server {
+#     listen 82;
+#     server_name admin.example.com 64.23.132.106;
+#     return 301 https://admin.example.com$request_uri;
+# }
