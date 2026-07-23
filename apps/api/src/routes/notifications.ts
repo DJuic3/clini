@@ -11,16 +11,29 @@ router.use(authenticate);
 
 router.get('/', async (req, res) => {
   const status = String(req.query.status || 'all');
-  const notifications = await listNotifications(req.user!.id, {
-    status: status === 'read' || status === 'unread' ? status : 'all',
-    severity: String(req.query.severity || 'all'),
-    type: String(req.query.type || 'all'),
-  });
+  const notifications = await listNotifications(
+    {
+      id: req.user!.id,
+      roles: req.user!.roles,
+      permissions: req.user!.permissions,
+      facilityId: req.user!.facilityId,
+    },
+    {
+      status: status === 'read' || status === 'unread' ? status : 'all',
+      severity: String(req.query.severity || 'all'),
+      type: String(req.query.type || 'all'),
+    },
+  );
   return res.json({ notifications });
 });
 
 router.get('/summary', async (req, res) => {
-  const notifications = await listNotifications(req.user!.id);
+  const notifications = await listNotifications({
+    id: req.user!.id,
+    roles: req.user!.roles,
+    permissions: req.user!.permissions,
+    facilityId: req.user!.facilityId,
+  });
   return res.json({
     unread: notifications.filter((notification) => !notification.readAt).length,
   });

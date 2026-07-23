@@ -13,6 +13,7 @@ import {
   getChildEncounterCaseById,
   getChildProfileById,
   getChildProfileRelatedRecords,
+  getChildProfilesForGuardian,
   getGuardiansForChildEncounter,
   getGuardiansForChildProfile,
   getGuardiansForPatientUser,
@@ -71,6 +72,110 @@ const childProfileSchema = z.object({
 });
 
 const looseRecordSchema = z.record(z.unknown());
+
+function ageYearsFromDob(dateOfBirth: string | Date | null | undefined) {
+  if (!dateOfBirth) return null;
+  const dob = new Date(dateOfBirth);
+  if (Number.isNaN(dob.getTime())) return null;
+  const now = new Date();
+  let age = now.getFullYear() - dob.getFullYear();
+  const m = now.getMonth() - dob.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < dob.getDate())) age -= 1;
+  return age;
+}
+
+async function motherOwnsChild(userId: number, childId: number) {
+  const children = await getChildProfilesForGuardian(userId);
+  return children.some((child) => Number(child.id) === childId);
+}
+
+/** Mother/guardian own children — no staff baby_clinic permission required beyond baby_clinic:read or profile ownership via patient link. */
+router.get(
+  '/mine',
+  requireAnyPermissions(
+    'baby_clinic:read',
+    'profile:read_own',
+    'patient:create',
+    'user:manage',
+  ),
+  async (req, res) => {
+    const children = await getChildProfilesForGuardian(req.user!.id);
+    return res.json({
+      children: children.map((child) => ({
+        id: Number(child.id),
+        fullName: child.full_name,
+        sex: child.sex,
+        dateOfBirth: child.date_of_birth,
+        ageYears: ageYearsFromDob(child.date_of_birth),
+        facilityName: child.facility_name,
+        systemChildId: child.system_child_id,
+        guardianNames: child.guardian_names,
+        activeRiskFlags: child.active_risk_flags,
+        profileConfirmed: !!child.profile_confirmed_at,
+      })),
+    });
+  },
+);
+
+router.get(
+  '/mine/:childId',
+  requireAnyPermissions(
+    'baby_clinic:read',
+    'profile:read_own',
+    'patient:create',
+    'user:manage',
+  ),
+  async (req, res) => {
+    const childId = Number(req.params.childId);
+    if (!Number.isFinite(childId)) {
+      return res.status(400).json({ error: 'Invalid child id' });
+    }
+
+    const privileged =
+      req.user!.permissions.includes('user:manage') ||
+      req.user!.permissions.includes('patient:create');
+    if (!privileged && !(await motherOwnsChild(req.user!.id, childId))) {
+      return res.status(403).json({ error: 'You can only view your own children' });
+    }
+
+    const profile = await getChildProfileById(childId);
+    if (!profile) {
+      return res.status(404).json({ error: 'Child not found' });
+    }
+
+    const [guardians, related] = await Promise.all([
+      getGuardiansForChildProfile(childId),
+      getChildProfileRelatedRecords(childId),
+    ]);
+
+    return res.json({
+      child: {
+        id: Number(profile.id),
+        fullName: profile.full_name,
+        sex: profile.sex,
+        dateOfBirth: profile.date_of_birth,
+        ageYears: ageYearsFromDob(profile.date_of_birth),
+        facilityName: profile.facility_name,
+        systemChildId: profile.system_child_id,
+        currentAddress: profile.current_address,
+        notes: profile.notes,
+        profileConfirmed: !!profile.profile_confirmed_at,
+        guardians: guardians.map((g) => ({
+          fullName: g.full_name,
+          relationship: g.relationship,
+          phone: g.phone,
+          isPrimary: !!g.is_primary,
+        })),
+        immunizations: related.immunizations?.slice(0, 8) ?? [],
+        growth: related.growth?.slice(0, 5) ?? [],
+        milestones: related.milestones?.slice(0, 5) ?? [],
+        appointments: related.appointments?.slice(0, 5) ?? [],
+        riskFlags: related.riskFlags?.slice(0, 8) ?? [],
+        sickAssessments: related.sickAssessments?.slice(0, 5) ?? [],
+      },
+    });
+  },
+);
 
 router.get('/profiles', requireAnyPermissions('user:manage', 'patient:create', 'baby_clinic:manage', 'baby_clinic:read'), async (req, res) => {
   const isPrivileged =

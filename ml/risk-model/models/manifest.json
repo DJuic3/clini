@@ -1,0 +1,220 @@
+{
+  "name": "maternal_child_risk",
+  "version": "v0.2-gbdt",
+  "framework": "sklearn_hist_gradient_boosting",
+  "status": "trained",
+  "features": [
+    "age_years",
+    "is_pregnant",
+    "gestational_weeks",
+    "gravida",
+    "para",
+    "severe_headache",
+    "blurred_vision",
+    "convulsions",
+    "vaginal_bleeding",
+    "severe_abdominal_pain",
+    "fever",
+    "reduced_fetal_movement",
+    "unable_to_feed",
+    "vomiting_everything",
+    "lethargy",
+    "chest_indrawing",
+    "rapid_breathing",
+    "diarrhea"
+  ],
+  "artifact": "model.joblib",
+  "trained_at": "2026-07-21T13:28:33.205160+00:00",
+  "data_path": "/Users/macbookpro/clini_voice_ai/data/synthetic/encounters_labeled.jsonl",
+  "n_train": 3443,
+  "n_val": 811,
+  "metrics": {
+    "train": {
+      "gbdt": {
+        "accuracy": 0.9564333430148126,
+        "macro_f1": 0.9550228105600653,
+        "per_class": {
+          "low": {
+            "precision": 0.947856315179606,
+            "recall": 0.9445727482678984,
+            "f1": 0.9462116830537882,
+            "support": 866.0
+          },
+          "medium": {
+            "precision": 0.952442996742671,
+            "recall": 0.9714285714285714,
+            "f1": 0.9618421052631579,
+            "support": 1505.0
+          },
+          "high": {
+            "precision": 0.969377990430622,
+            "recall": 0.9449626865671642,
+            "f1": 0.9570146433632499,
+            "support": 1072.0
+          }
+        },
+        "high_risk_recall": 0.9449626865671642,
+        "confusion_matrix": {
+          "low": {
+            "low": 818,
+            "medium": 36,
+            "high": 12
+          },
+          "medium": {
+            "low": 23,
+            "medium": 1462,
+            "high": 20
+          },
+          "high": {
+            "low": 22,
+            "medium": 37,
+            "high": 1013
+          }
+        },
+        "n": 3443
+      },
+      "rules_v0_1": {
+        "accuracy": 0.8556491431890793,
+        "macro_f1": 0.8540645226474682,
+        "per_class": {
+          "low": {
+            "precision": 0.9463007159904535,
+            "recall": 0.9157043879907621,
+            "f1": 0.9307511737089202,
+            "support": 866.0
+          },
+          "medium": {
+            "precision": 0.7760169043845747,
+            "recall": 0.9760797342192691,
+            "f1": 0.8646262507357267,
+            "support": 1505.0
+          },
+          "high": {
+            "precision": 0.9606741573033708,
+            "recall": 0.6380597014925373,
+            "f1": 0.7668161434977578,
+            "support": 1072.0
+          }
+        },
+        "high_risk_recall": 0.6380597014925373,
+        "confusion_matrix": {
+          "low": {
+            "low": 793,
+            "medium": 58,
+            "high": 15
+          },
+          "medium": {
+            "low": 23,
+            "medium": 1469,
+            "high": 13
+          },
+          "high": {
+            "low": 22,
+            "medium": 366,
+            "high": 684
+          }
+        },
+        "n": 3443
+      }
+    },
+    "val": {
+      "gbdt": {
+        "accuracy": 0.9519112207151664,
+        "macro_f1": 0.950447487472707,
+        "per_class": {
+          "low": {
+            "precision": 0.985,
+            "recall": 0.9120370370370371,
+            "f1": 0.9471153846153846,
+            "support": 216.0
+          },
+          "medium": {
+            "precision": 0.9444444444444444,
+            "recall": 0.9770114942528736,
+            "f1": 0.96045197740113,
+            "support": 348.0
+          },
+          "high": {
+            "precision": 0.9362549800796812,
+            "recall": 0.951417004048583,
+            "f1": 0.9437751004016064,
+            "support": 247.0
+          }
+        },
+        "high_risk_recall": 0.951417004048583,
+        "confusion_matrix": {
+          "low": {
+            "low": 197,
+            "medium": 10,
+            "high": 9
+          },
+          "medium": {
+            "low": 1,
+            "medium": 340,
+            "high": 7
+          },
+          "high": {
+            "low": 2,
+            "medium": 10,
+            "high": 235
+          }
+        },
+        "n": 811
+      },
+      "rules_v0_1": {
+        "accuracy": 0.8458692971639951,
+        "macro_f1": 0.8423246316036578,
+        "per_class": {
+          "low": {
+            "precision": 0.985,
+            "recall": 0.9120370370370371,
+            "f1": 0.9471153846153846,
+            "support": 216.0
+          },
+          "medium": {
+            "precision": 0.7549668874172185,
+            "recall": 0.9827586206896551,
+            "f1": 0.8539325842696629,
+            "support": 348.0
+          },
+          "high": {
+            "precision": 0.930379746835443,
+            "recall": 0.5951417004048583,
+            "f1": 0.725925925925926,
+            "support": 247.0
+          }
+        },
+        "high_risk_recall": 0.5951417004048583,
+        "confusion_matrix": {
+          "low": {
+            "low": 197,
+            "medium": 13,
+            "high": 6
+          },
+          "medium": {
+            "low": 1,
+            "medium": 342,
+            "high": 5
+          },
+          "high": {
+            "low": 2,
+            "medium": 98,
+            "high": 147
+          }
+        },
+        "n": 811
+      }
+    }
+  },
+  "feature_importance": {},
+  "promotion_gate": {
+    "criteria": "val macro_f1 >= rules AND val high_risk_recall >= rules",
+    "passed": true,
+    "serve_in_api": false,
+    "notes": "API continues to use v0.1-rules until explicitly switched."
+  },
+  "export_targets": [
+    "onnx",
+    "tflite"
+  ]
+}

@@ -11,6 +11,13 @@ coverage/
 __pycache__/
 .venv/
 venv/
+# Flutter
+apps/mobile_flutter/.dart_tool/
+apps/mobile_flutter/.flutter-plugins-dependencies
+apps/mobile_flutter/build/
+apps/mobile_flutter/.packages
+apps/mobile_flutter/**/Generated.xcconfig
+apps/mobile_flutter/**/flutter_export_environment.sh
 ml/**/models/*.onnx
 ml/**/models/*.pkl
 ml/**/models/*.joblib

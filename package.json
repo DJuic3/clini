@@ -12,6 +12,7 @@
     "dev:api": "npm run dev --workspace=@clini_voice_ai/api",
     "dev:admin": "npm run dev --workspace=@clini_voice_ai/web-admin",
     "dev:mobile": "npm run start --workspace=@clini_voice_ai/mobile",
+    "dev:flutter": "npm run start --workspace=@clini_voice_ai/mobile-flutter",
     "build:shared": "npm run build --workspace=@clini_voice_ai/shared",
     "build:api": "npm run build --workspace=@clini_voice_ai/api",
     "build:admin": "npm run build --workspace=@clini_voice_ai/web-admin",

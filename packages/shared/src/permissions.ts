@@ -20,6 +20,7 @@ export const PERMISSIONS = [
   'incident:read',
   'incident:update',
   'incident:respond',
+  'message:use',
   'baby_clinic:read',
   'baby_clinic:manage',
   'disease:read',
@@ -50,6 +51,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     'encounter:read_own',
     'risk:run',
     'referral:create',
+    'incident:create',
+    'incident:read',
+    'baby_clinic:read',
+    'message:use',
     'protocol:read',
   ],
   caregiver: [
@@ -72,6 +77,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     'disease:read',
     'disease:manage',
     'ward:read',
+    'message:use',
     'protocol:read',
   ],
   employee_staff: [

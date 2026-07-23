@@ -22,6 +22,7 @@ import monitoringRoutes from './routes/monitoring';
 import incidentRoutes from './routes/incidents';
 import diseaseRoutes from './routes/diseases';
 import wardRoutes from './routes/wards';
+import careMessageRoutes from './routes/careMessages';
 
 const app = express();
 
@@ -51,6 +52,7 @@ app.use('/referrals', referralRoutes);
 app.use('/incidents', incidentRoutes);
 app.use('/diseases', diseaseRoutes);
 app.use('/wards', wardRoutes);
+app.use('/care', careMessageRoutes);
 app.use('/users', userRoutes);
 app.use('/roles', roleRoutes);
 app.use('/protocols', protocolRoutes);

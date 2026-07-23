@@ -263,6 +263,17 @@ export async function updateUserPassword(input: {
   return result.affectedRows > 0;
 }
 
+export async function updateUserPin(input: {
+  userId: number;
+  pinHash: string;
+}) {
+  const [result] = await pool.query<ResultSetHeader>(
+    `UPDATE users SET pin_hash = ? WHERE id = ?`,
+    [input.pinHash, input.userId],
+  );
+  return result.affectedRows > 0;
+}
+
 export async function assignRole(userId: number, roleCode: RoleCode) {
   const roleRows = await query<{ id: number }[]>(
     `SELECT id FROM roles WHERE code = :code LIMIT 1`,

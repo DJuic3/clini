@@ -1,0 +1,15 @@
+{
+  "n_documents": 2062,
+  "n_protocol": 22,
+  "n_qa": 2040,
+  "method": "tfidf_svd",
+  "dim": 64,
+  "model_name": null,
+  "files": [
+    "chunks.json",
+    "vectors.json",
+    "manifest.json",
+    "query_encoder.json",
+    "vectorizer.joblib"
+  ]
+}

@@ -6,7 +6,7 @@ Voice-first maternal and under-5 child health triage for Senga, Gweru, Zimbabwe.
 
 | Layer | Tech |
 |---|---|
-| Mobile UI | Expo + React Native (TSX) |
+| Mobile UI | Flutter (mothers/caregivers) + Expo React Native |
 | Admin UI | Next.js (TSX) |
 | API | Node.js + Express (TypeScript) |
 | Database | MySQL 8 |
@@ -118,10 +118,14 @@ npm run dev:api
 # Admin web — http://localhost:3000
 npm run dev:admin
 
-# Mobile
+# Mobile (Expo)
 npm run dev:mobile
+
+# Mobile (Flutter — mothers / caregivers)
+npm run dev:flutter
 ```
 
+See `apps/mobile_flutter/README.md` for Android emulator / device API URL notes.
 ## Project layout
 
 ```text
@@ -129,7 +133,8 @@ clini_voice_ai/
 ├── apps/
 │   ├── api/           # Auth, RBAC, encounters, referrals
 │   ├── web-admin/     # Admin / clinical console
-│   └── mobile/        # CHW & patient mobile app
+│   ├── mobile/        # Expo mobile app
+│   └── mobile_flutter/# Flutter app (mothers / caregivers)
 ├── packages/shared/   # Roles, permissions, risk model
 ├── ml/                # Risk model, RAG, NLP, federated learning
 ├── data/protocols/    # Clinical protocol sources

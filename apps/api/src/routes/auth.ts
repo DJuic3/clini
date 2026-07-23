@@ -14,6 +14,7 @@ import {
   toAuthUser,
   updateUser,
   updateUserPassword,
+  updateUserPin,
 } from '../services/userService';
 import { writeAudit } from '../utils/audit';
 import { createNotification } from '../services/notificationService';
@@ -266,6 +267,45 @@ router.post('/change-password', authenticate, async (req, res) => {
   });
 
   return res.json({ token, user: authUser });
+});
+
+router.post('/change-pin', authenticate, async (req, res) => {
+  const schema = z.object({
+    currentPin: z.string().min(4).max(6),
+    newPin: z.string().min(4).max(6),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.flatten() });
+  }
+
+  const user = await findUserById(req.user!.id);
+  if (!user?.pin_hash) {
+    return res.status(404).json({ error: 'User PIN record not found' });
+  }
+
+  const valid = await bcrypt.compare(parsed.data.currentPin, user.pin_hash);
+  if (!valid) {
+    return res.status(401).json({ error: 'Current PIN is incorrect' });
+  }
+
+  if (parsed.data.currentPin === parsed.data.newPin) {
+    return res.status(400).json({ error: 'Choose a PIN different from your current PIN' });
+  }
+
+  await updateUserPin({
+    userId: user.id,
+    pinHash: await bcrypt.hash(parsed.data.newPin, 10),
+  });
+
+  await writeAudit({
+    userId: user.id,
+    action: 'auth.change_pin',
+    resourceType: 'user',
+    resourceId: user.id,
+  });
+
+  return res.json({ success: true });
 });
 
 router.post('/forgot-password', async (req, res) => {

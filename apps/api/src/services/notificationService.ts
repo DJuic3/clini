@@ -10,6 +10,13 @@ export interface NotificationInput {
   severity?: 'info' | 'warning' | 'critical';
 }
 
+export type NotificationUser = {
+  id: number;
+  roles: string[];
+  permissions: string[];
+  facilityId: number | null;
+};
+
 export async function createNotification(input: NotificationInput) {
   await pool.query(
     `INSERT INTO notifications (
@@ -34,80 +41,292 @@ export interface NotificationFilters {
   type?: string;
 }
 
+function isPrivileged(user: NotificationUser) {
+  return (
+    user.permissions.includes('user:manage') ||
+    user.permissions.includes('patient:read_all') ||
+    user.permissions.includes('patient:read_facility')
+  );
+}
+
+function isMother(user: NotificationUser) {
+  return user.roles.includes('mother');
+}
+
+function isCaregiver(user: NotificationUser) {
+  return user.roles.includes('caregiver');
+}
+
 export async function listNotifications(
-  userId: number,
+  user: NotificationUser,
   filters: NotificationFilters = {},
 ) {
+  const userId = user.id;
+
+  // Personal inbox only — never include unscoped/broadcast rows for other people.
   const stored = await query<Record<string, unknown>[]>(
     `SELECT id, notification_type AS type, title, message, resource_type AS resourceType,
             resource_id AS resourceId, severity, read_at AS readAt, created_at AS createdAt,
             'stored' AS source
      FROM notifications
-     WHERE user_id IS NULL OR user_id = :userId
+     WHERE user_id = :userId
      ORDER BY created_at DESC
      LIMIT 80`,
     { userId },
   ).catch(() => []);
 
-  const referralAlerts = await query<Record<string, unknown>[]>(
-    `SELECT CONCAT('referral-', id) AS id,
-            CASE
-              WHEN escalated_at IS NOT NULL THEN 'referral_escalated'
-              ELSE 'referral_follow_up_overdue'
-            END AS type,
-            CASE
-              WHEN escalated_at IS NOT NULL THEN CONCAT('Referral #', id, ' escalated')
-              ELSE CONCAT('Referral #', id, ' follow-up overdue')
-            END AS title,
-            COALESCE(escalation_reason, reason) AS message,
-            'referral' AS resourceType,
-            id AS resourceId,
-            CASE WHEN escalated_at IS NOT NULL THEN 'critical' ELSE 'warning' END AS severity,
-            NULL AS readAt,
-            COALESCE(escalated_at, follow_up_at, created_at) AS createdAt,
-            'derived' AS source
-     FROM referrals
-     WHERE (escalated_at IS NOT NULL OR (follow_up_at IS NOT NULL AND follow_up_at < NOW()))
-       AND status NOT IN ('completed', 'cancelled')
-     ORDER BY createdAt DESC
-     LIMIT 40`,
-  ).catch(() => []);
+  let referralAlerts: Record<string, unknown>[] = [];
+  let profileAlerts: Record<string, unknown>[] = [];
+  let immunizationAlerts: Record<string, unknown>[] = [];
 
-  const profileAlerts = await query<Record<string, unknown>[]>(
-    `SELECT CONCAT('child-profile-', id) AS id,
-            'child_profile_incomplete' AS type,
-            CONCAT('Confirm child profile: ', full_name) AS title,
-            'This child profile was generated or still needs confirmation.' AS message,
-            'child_profile' AS resourceType,
-            id AS resourceId,
-            'warning' AS severity,
-            NULL AS readAt,
-            created_at AS createdAt,
-            'derived' AS source
-     FROM child_profiles
-     WHERE profile_confirmed_at IS NULL
-     ORDER BY created_at DESC
-     LIMIT 40`,
-  ).catch(() => []);
+  if (isPrivileged(user)) {
+    referralAlerts = await query<Record<string, unknown>[]>(
+      `SELECT CONCAT('referral-', r.id) AS id,
+              CASE
+                WHEN r.escalated_at IS NOT NULL THEN 'referral_escalated'
+                ELSE 'referral_follow_up_overdue'
+              END AS type,
+              CASE
+                WHEN r.escalated_at IS NOT NULL THEN CONCAT('Referral #', r.id, ' escalated')
+                ELSE CONCAT('Referral #', r.id, ' follow-up overdue')
+              END AS title,
+              COALESCE(r.escalation_reason, r.reason) AS message,
+              'referral' AS resourceType,
+              r.id AS resourceId,
+              CASE WHEN r.escalated_at IS NOT NULL THEN 'critical' ELSE 'warning' END AS severity,
+              NULL AS readAt,
+              COALESCE(r.escalated_at, r.follow_up_at, r.created_at) AS createdAt,
+              'derived' AS source
+       FROM referrals r
+       JOIN encounters e ON e.id = r.encounter_id
+       WHERE (r.escalated_at IS NOT NULL OR (r.follow_up_at IS NOT NULL AND r.follow_up_at < NOW()))
+         AND r.status NOT IN ('completed', 'cancelled')
+         AND (
+           :facilityId IS NULL
+           OR e.facility_id = :facilityId
+           OR :canReadAll = 1
+         )
+       ORDER BY createdAt DESC
+       LIMIT 40`,
+      {
+        facilityId: user.facilityId,
+        canReadAll: user.permissions.includes('patient:read_all') ||
+          user.permissions.includes('user:manage')
+          ? 1
+          : 0,
+      },
+    ).catch(() => []);
 
-  const immunizationAlerts = await query<Record<string, unknown>[]>(
-    `SELECT CONCAT('immunization-', id) AS id,
-            'missed_immunization' AS type,
-            CONCAT('Missed immunization: ', vaccine_type) AS title,
-            CONCAT('A scheduled immunization is overdue for child #', child_id) AS message,
-            'child_immunization' AS resourceType,
-            id AS resourceId,
-            'warning' AS severity,
-            NULL AS readAt,
-            COALESCE(next_scheduled_date, created_at) AS createdAt,
-            'derived' AS source
-     FROM child_immunization_records
-     WHERE status IN ('scheduled', 'missed')
-       AND next_scheduled_date IS NOT NULL
-       AND next_scheduled_date < CURDATE()
-     ORDER BY next_scheduled_date DESC
-     LIMIT 40`,
-  ).catch(() => []);
+    profileAlerts = await query<Record<string, unknown>[]>(
+      `SELECT CONCAT('child-profile-', cp.id) AS id,
+              'child_profile_incomplete' AS type,
+              CONCAT('Confirm child profile: ', cp.full_name) AS title,
+              'This child profile was generated or still needs confirmation.' AS message,
+              'child_profile' AS resourceType,
+              cp.id AS resourceId,
+              'warning' AS severity,
+              NULL AS readAt,
+              cp.created_at AS createdAt,
+              'derived' AS source
+       FROM child_profiles cp
+       WHERE cp.profile_confirmed_at IS NULL
+         AND (
+           :canReadAll = 1
+           OR (:facilityId IS NOT NULL AND cp.facility_id = :facilityId)
+         )
+       ORDER BY cp.created_at DESC
+       LIMIT 40`,
+      {
+        facilityId: user.facilityId,
+        canReadAll: user.permissions.includes('patient:read_all') ||
+          user.permissions.includes('user:manage')
+          ? 1
+          : 0,
+      },
+    ).catch(() => []);
+
+    immunizationAlerts = await query<Record<string, unknown>[]>(
+      `SELECT CONCAT('immunization-', cir.id) AS id,
+              'missed_immunization' AS type,
+              CONCAT('Missed immunization: ', cir.vaccine_type) AS title,
+              CONCAT('A scheduled immunization is overdue for ', COALESCE(cp.full_name, CONCAT('child #', cir.child_id))) AS message,
+              'child_immunization' AS resourceType,
+              cir.id AS resourceId,
+              'warning' AS severity,
+              NULL AS readAt,
+              COALESCE(cir.next_scheduled_date, cir.created_at) AS createdAt,
+              'derived' AS source
+       FROM child_immunization_records cir
+       JOIN child_profiles cp ON cp.id = cir.child_id
+       WHERE cir.status IN ('scheduled', 'missed')
+         AND cir.next_scheduled_date IS NOT NULL
+         AND cir.next_scheduled_date < CURDATE()
+         AND (
+           :canReadAll = 1
+           OR (:facilityId IS NOT NULL AND cp.facility_id = :facilityId)
+         )
+       ORDER BY cir.next_scheduled_date DESC
+       LIMIT 40`,
+      {
+        facilityId: user.facilityId,
+        canReadAll: user.permissions.includes('patient:read_all') ||
+          user.permissions.includes('user:manage')
+          ? 1
+          : 0,
+      },
+    ).catch(() => []);
+  } else if (isMother(user)) {
+    referralAlerts = await query<Record<string, unknown>[]>(
+      `SELECT CONCAT('referral-', r.id) AS id,
+              CASE
+                WHEN r.escalated_at IS NOT NULL THEN 'referral_escalated'
+                ELSE 'referral_follow_up_overdue'
+              END AS type,
+              CASE
+                WHEN r.escalated_at IS NOT NULL THEN CONCAT('Referral #', r.id, ' escalated')
+                ELSE CONCAT('Referral #', r.id, ' follow-up overdue')
+              END AS title,
+              COALESCE(r.escalation_reason, r.reason) AS message,
+              'referral' AS resourceType,
+              r.id AS resourceId,
+              CASE WHEN r.escalated_at IS NOT NULL THEN 'critical' ELSE 'warning' END AS severity,
+              NULL AS readAt,
+              COALESCE(r.escalated_at, r.follow_up_at, r.created_at) AS createdAt,
+              'derived' AS source
+       FROM referrals r
+       JOIN encounters e ON e.id = r.encounter_id
+       WHERE e.patient_user_id = :userId
+         AND (r.escalated_at IS NOT NULL OR (r.follow_up_at IS NOT NULL AND r.follow_up_at < NOW()))
+         AND r.status NOT IN ('completed', 'cancelled')
+       ORDER BY createdAt DESC
+       LIMIT 40`,
+      { userId },
+    ).catch(() => []);
+
+    profileAlerts = await query<Record<string, unknown>[]>(
+      `SELECT CONCAT('child-profile-', cp.id) AS id,
+              'child_profile_incomplete' AS type,
+              CONCAT('Confirm child profile: ', cp.full_name) AS title,
+              'This child profile still needs confirmation.' AS message,
+              'child_profile' AS resourceType,
+              cp.id AS resourceId,
+              'warning' AS severity,
+              NULL AS readAt,
+              cp.created_at AS createdAt,
+              'derived' AS source
+       FROM child_profiles cp
+       LEFT JOIN child_guardian_links cgl ON cgl.child_id = cp.id
+       LEFT JOIN child_guardians cg ON cg.id = cgl.guardian_id
+       WHERE cp.profile_confirmed_at IS NULL
+         AND (cp.patient_user_id = :userId OR cg.linked_user_id = :userId)
+       GROUP BY cp.id
+       ORDER BY cp.created_at DESC
+       LIMIT 40`,
+      { userId },
+    ).catch(() => []);
+
+    immunizationAlerts = await query<Record<string, unknown>[]>(
+      `SELECT CONCAT('immunization-', cir.id) AS id,
+              'missed_immunization' AS type,
+              CONCAT('Missed immunization: ', cir.vaccine_type) AS title,
+              CONCAT('A scheduled immunization is overdue for ', COALESCE(cp.full_name, 'your child')) AS message,
+              'child_immunization' AS resourceType,
+              cir.id AS resourceId,
+              'warning' AS severity,
+              NULL AS readAt,
+              COALESCE(cir.next_scheduled_date, cir.created_at) AS createdAt,
+              'derived' AS source
+       FROM child_immunization_records cir
+       JOIN child_profiles cp ON cp.id = cir.child_id
+       LEFT JOIN child_guardian_links cgl ON cgl.child_id = cp.id
+       LEFT JOIN child_guardians cg ON cg.id = cgl.guardian_id
+       WHERE cir.status IN ('scheduled', 'missed')
+         AND cir.next_scheduled_date IS NOT NULL
+         AND cir.next_scheduled_date < CURDATE()
+         AND (cp.patient_user_id = :userId OR cg.linked_user_id = :userId)
+       GROUP BY cir.id
+       ORDER BY cir.next_scheduled_date DESC
+       LIMIT 40`,
+      { userId },
+    ).catch(() => []);
+  } else if (isCaregiver(user)) {
+    referralAlerts = await query<Record<string, unknown>[]>(
+      `SELECT CONCAT('referral-', r.id) AS id,
+              CASE
+                WHEN r.escalated_at IS NOT NULL THEN 'referral_escalated'
+                ELSE 'referral_follow_up_overdue'
+              END AS type,
+              CASE
+                WHEN r.escalated_at IS NOT NULL THEN CONCAT('Referral #', r.id, ' escalated')
+                ELSE CONCAT('Referral #', r.id, ' follow-up overdue')
+              END AS title,
+              COALESCE(r.escalation_reason, r.reason) AS message,
+              'referral' AS resourceType,
+              r.id AS resourceId,
+              CASE WHEN r.escalated_at IS NOT NULL THEN 'critical' ELSE 'warning' END AS severity,
+              NULL AS readAt,
+              COALESCE(r.escalated_at, r.follow_up_at, r.created_at) AS createdAt,
+              'derived' AS source
+       FROM referrals r
+       JOIN encounters e ON e.id = r.encounter_id
+       WHERE (r.escalated_at IS NOT NULL OR (r.follow_up_at IS NOT NULL AND r.follow_up_at < NOW()))
+         AND r.status NOT IN ('completed', 'cancelled')
+         AND e.patient_user_id IN (
+           SELECT patient_user_id FROM patient_links
+           WHERE linked_user_id = :userId AND status = 'active'
+         )
+       ORDER BY createdAt DESC
+       LIMIT 40`,
+      { userId },
+    ).catch(() => []);
+
+    profileAlerts = await query<Record<string, unknown>[]>(
+      `SELECT CONCAT('child-profile-', cp.id) AS id,
+              'child_profile_incomplete' AS type,
+              CONCAT('Confirm child profile: ', cp.full_name) AS title,
+              'A linked patient child profile still needs confirmation.' AS message,
+              'child_profile' AS resourceType,
+              cp.id AS resourceId,
+              'warning' AS severity,
+              NULL AS readAt,
+              cp.created_at AS createdAt,
+              'derived' AS source
+       FROM child_profiles cp
+       WHERE cp.profile_confirmed_at IS NULL
+         AND cp.patient_user_id IN (
+           SELECT patient_user_id FROM patient_links
+           WHERE linked_user_id = :userId AND status = 'active'
+         )
+       ORDER BY cp.created_at DESC
+       LIMIT 40`,
+      { userId },
+    ).catch(() => []);
+
+    immunizationAlerts = await query<Record<string, unknown>[]>(
+      `SELECT CONCAT('immunization-', cir.id) AS id,
+              'missed_immunization' AS type,
+              CONCAT('Missed immunization: ', cir.vaccine_type) AS title,
+              CONCAT('A scheduled immunization is overdue for ', COALESCE(cp.full_name, CONCAT('child #', cir.child_id))) AS message,
+              'child_immunization' AS resourceType,
+              cir.id AS resourceId,
+              'warning' AS severity,
+              NULL AS readAt,
+              COALESCE(cir.next_scheduled_date, cir.created_at) AS createdAt,
+              'derived' AS source
+       FROM child_immunization_records cir
+       JOIN child_profiles cp ON cp.id = cir.child_id
+       WHERE cir.status IN ('scheduled', 'missed')
+         AND cir.next_scheduled_date IS NOT NULL
+         AND cir.next_scheduled_date < CURDATE()
+         AND cp.patient_user_id IN (
+           SELECT patient_user_id FROM patient_links
+           WHERE linked_user_id = :userId AND status = 'active'
+         )
+       ORDER BY cir.next_scheduled_date DESC
+       LIMIT 40`,
+      { userId },
+    ).catch(() => []);
+  }
 
   return [...stored, ...referralAlerts, ...profileAlerts, ...immunizationAlerts]
     .filter((notification) => {
@@ -136,7 +355,7 @@ export async function listNotifications(
 export async function markNotificationRead(id: number, userId: number) {
   const [result] = await pool.query(
     `UPDATE notifications SET read_at = NOW()
-     WHERE id = ? AND (user_id IS NULL OR user_id = ?)`,
+     WHERE id = ? AND user_id = ?`,
     [id, userId],
   );
   return Number((result as { affectedRows?: number }).affectedRows || 0) > 0;
@@ -145,7 +364,7 @@ export async function markNotificationRead(id: number, userId: number) {
 export async function markAllNotificationsRead(userId: number) {
   const [result] = await pool.query(
     `UPDATE notifications SET read_at = COALESCE(read_at, NOW())
-     WHERE user_id IS NULL OR user_id = ?`,
+     WHERE user_id = ? AND read_at IS NULL`,
     [userId],
   );
   return Number((result as { affectedRows?: number }).affectedRows || 0);
