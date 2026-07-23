@@ -7,12 +7,15 @@ import { ChildRecordForm } from '@/components/ChildRecordForm';
 import {
   alertFields,
   type ChildAlertType,
+  type ChildhoodDisease,
   type ChildRecordSection,
   createChildSectionRecord,
   ensureChildProfile,
+  listChildhoodDiseases,
   payloadFromForm,
   sectionFields,
   titleize,
+  withDiseaseOptions,
 } from '@/lib/child-records';
 
 const alertTypes: ChildAlertType[] = [
@@ -32,6 +35,13 @@ function isSection(value: string): value is ChildRecordSection {
     'lab-results',
     'physical-findings',
     'health-records',
+    'milestones',
+    'nutrition',
+    'clinic-visits',
+    'sick-assessments',
+    'lab-requests',
+    'appointments',
+    'health-education',
     'alerts',
   ].includes(value);
 }
@@ -43,6 +53,7 @@ export default function NewChildSectionRecordPage() {
   const section = params.section;
   const [alertType, setAlertType] = useState<ChildAlertType>('allergies');
   const [values, setValues] = useState<Record<string, string | boolean>>({});
+  const [diseases, setDiseases] = useState<ChildhoodDisease[]>([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -53,10 +64,21 @@ export default function NewChildSectionRecordPage() {
     }
   }, []);
 
+  useEffect(() => {
+    listChildhoodDiseases()
+      .then(setDiseases)
+      .catch(() => setDiseases([]));
+  }, []);
+
   const fields = useMemo(() => {
     if (!isSection(section)) return [];
-    return section === 'alerts' ? alertFields[alertType] : sectionFields[section];
-  }, [alertType, section]);
+    const base =
+      section === 'alerts' ? alertFields[alertType] : sectionFields[section];
+    if (section === 'sick-assessments' || alertType === 'illnesses') {
+      return withDiseaseOptions(base, diseases);
+    }
+    return base;
+  }, [alertType, diseases, section]);
 
   useEffect(() => {
     const defaults: Record<string, string | boolean> = {};
@@ -76,7 +98,7 @@ export default function NewChildSectionRecordPage() {
         defaults[field.name] = field.options?.[0]?.value || '';
       } else if (
         field.type === 'datetime-local' &&
-        ['measured_at', 'recorded_at', 'record_date', 'result_date'].includes(
+        ['measured_at', 'recorded_at', 'record_date', 'result_date', 'assessed_at', 'visit_at', 'requested_at', 'scheduled_at', 'provided_at'].includes(
           field.name,
         )
       ) {
@@ -158,7 +180,21 @@ export default function NewChildSectionRecordPage() {
             saving={saving}
             submitLabel="Save record"
             onChange={(name, value) =>
-              setValues((current) => ({ ...current, [name]: value }))
+              setValues((current) => {
+                const next = { ...current, [name]: value };
+                if (name === 'disease_id' && typeof value === 'string' && value) {
+                  const disease = diseases.find((item) => String(item.id) === value);
+                  if (disease) {
+                    if (section === 'sick-assessments') {
+                      next.classification = disease.name;
+                    }
+                    if (alertType === 'illnesses') {
+                      next.illness_name = disease.name;
+                    }
+                  }
+                }
+                return next;
+              })
             }
             onSubmit={submit}
             onCancel={() => router.push(`/children/${childRef}`)}

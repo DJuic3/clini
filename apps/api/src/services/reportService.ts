@@ -26,6 +26,17 @@ function params(scope: ReportScope) {
   };
 }
 
+function localDateKey(value: Date | string) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return String(value).slice(0, 10);
+  }
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export async function getReportSummary(scope: ReportScope) {
   const encounterWhere = `${facilityFilter('e', scope)}${dateFilter(
     'e',
@@ -54,6 +65,10 @@ export async function getReportSummary(scope: ReportScope) {
     motherUsers,
     activeUsers,
     facilityActivity,
+    dailyEncounters,
+    dailyReferrals,
+    dailyHighRisk,
+    ganttTasks,
   ] = await Promise.all([
     query<Array<{ label: string; total: number }>>(
       `SELECT e.encounter_type AS label, COUNT(*) AS total
@@ -135,6 +150,63 @@ export async function getReportSummary(scope: ReportScope) {
        LIMIT 8`,
       params(scope),
     ),
+    query<Array<{ day: string; total: number }>>(
+      `SELECT DATE(e.started_at) AS day, COUNT(*) AS total
+       FROM encounters e
+       WHERE e.started_at >= DATE_SUB(CURDATE(), INTERVAL 13 DAY)${facilityFilter('e', scope)}
+       GROUP BY DATE(e.started_at)
+       ORDER BY day ASC`,
+      params(scope),
+    ),
+    query<Array<{ day: string; total: number }>>(
+      `SELECT DATE(r.created_at) AS day, COUNT(*) AS total
+       FROM referrals r
+       WHERE r.created_at >= DATE_SUB(CURDATE(), INTERVAL 13 DAY)${facilityFilter('r', scope)}
+       GROUP BY DATE(r.created_at)
+       ORDER BY day ASC`,
+      params(scope),
+    ),
+    query<Array<{ day: string; total: number }>>(
+      `SELECT DATE(e.started_at) AS day, COUNT(*) AS total
+       FROM encounters e
+       JOIN risk_scores rs ON rs.encounter_id = e.id
+       WHERE e.started_at >= DATE_SUB(CURDATE(), INTERVAL 13 DAY)
+         AND rs.risk_level IN ('high', 'critical', 'emergency')
+         ${facilityFilter('e', scope)}
+       GROUP BY DATE(e.started_at)
+       ORDER BY day ASC`,
+      params(scope),
+    ),
+    query<
+      Array<{
+        id: number;
+        label: string;
+        status: string;
+        priority: string;
+        startAt: Date;
+        endAt: Date;
+      }>
+    >(
+      `SELECT r.id,
+              CONCAT(u.full_name, ' · ', r.status) AS label,
+              r.status,
+              r.priority,
+              r.created_at AS startAt,
+              COALESCE(
+                r.closed_at,
+                r.follow_up_at,
+                r.escalated_at,
+                r.reviewed_at,
+                DATE_ADD(r.created_at, INTERVAL 2 DAY)
+              ) AS endAt
+       FROM referrals r
+       JOIN encounters e ON e.id = r.encounter_id
+       JOIN users u ON u.id = e.patient_user_id
+       WHERE 1=1${referralWhere}
+       ORDER BY r.created_at DESC
+       LIMIT 12`,
+      params(scope),
+    ),
   ]);
 
   const totalEncounters = encounterTypes.reduce((sum, row) => sum + Number(row.total), 0);
@@ -143,6 +215,32 @@ export async function getReportSummary(scope: ReportScope) {
     riskLevels.find((row) => row.label === 'high')?.total ||
     riskLevels.find((row) => row.label === 'critical')?.total ||
     0;
+
+  const dailyByKey = new Map(
+    Array.from({ length: 14 }, (_, index) => {
+      const date = new Date();
+      date.setHours(0, 0, 0, 0);
+      date.setDate(date.getDate() - (13 - index));
+      const key = localDateKey(date);
+      return [key, { date: key, encounters: 0, referrals: 0, highRisk: 0 }] as const;
+    }),
+  );
+
+  for (const row of dailyEncounters) {
+    const key = localDateKey(row.day);
+    const entry = dailyByKey.get(key);
+    if (entry) entry.encounters = Number(row.total);
+  }
+  for (const row of dailyReferrals) {
+    const key = localDateKey(row.day);
+    const entry = dailyByKey.get(key);
+    if (entry) entry.referrals = Number(row.total);
+  }
+  for (const row of dailyHighRisk) {
+    const key = localDateKey(row.day);
+    const entry = dailyByKey.get(key);
+    if (entry) entry.highRisk = Number(row.total);
+  }
 
   return {
     totals: {
@@ -167,6 +265,15 @@ export async function getReportSummary(scope: ReportScope) {
     riskLevels,
     referralStatuses,
     facilityActivity,
+    dailyActivity: Array.from(dailyByKey.values()),
+    ganttTasks: ganttTasks.map((task) => ({
+      id: Number(task.id),
+      label: task.label,
+      status: task.status,
+      priority: task.priority,
+      startAt: new Date(task.startAt).toISOString(),
+      endAt: new Date(task.endAt).toISOString(),
+    })),
   };
 }
 

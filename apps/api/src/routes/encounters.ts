@@ -8,6 +8,10 @@ import {
   listEncountersForUser,
   userCanAccessEncounter,
 } from '../services/encounterService';
+import {
+  extractSymptomsFromTranscript,
+  mergeSymptoms,
+} from '../services/nlpService';
 import { writeAudit } from '../utils/audit';
 
 const router = Router();
@@ -38,8 +42,10 @@ const createSchema = z.object({
   patientUserId: z.number().int().positive().optional(),
   encounterType: z.enum(['maternal', 'child', 'general']).default('maternal'),
   inputMode: z.enum(['voice', 'form', 'mixed']).default('form'),
-  symptoms: symptomSchema,
+  symptoms: symptomSchema.default({}),
   notes: z.string().optional(),
+  transcriptText: z.string().max(4000).optional().nullable(),
+  applyNlpFromTranscript: z.boolean().optional(),
 }).superRefine((data, ctx) => {
   if (data.encounterType !== 'child') return;
 
@@ -139,6 +145,14 @@ router.post(
 
     const data = parsed.data;
     const patientUserId = data.patientUserId || req.user!.id;
+    const transcript = data.transcriptText?.trim() || null;
+    const nlpPredicted = transcript
+      ? extractSymptomsFromTranscript(transcript)
+      : null;
+    const symptoms =
+      nlpPredicted && data.applyNlpFromTranscript
+        ? mergeSymptoms(data.symptoms, nlpPredicted)
+        : data.symptoms;
 
     const result = await createEncounter({
       patientUserId,
@@ -146,8 +160,10 @@ router.post(
       facilityId: req.user!.facilityId,
       encounterType: data.encounterType,
       inputMode: data.inputMode,
-      symptoms: data.symptoms,
+      symptoms,
       notes: data.notes,
+      transcriptText: transcript,
+      nlpPredictedSymptoms: nlpPredicted,
     });
 
     await writeAudit({
@@ -158,10 +174,18 @@ router.post(
       metadata: {
         riskLevel: result.risk.riskLevel,
         recommendedAction: result.risk.recommendedAction,
+        hasTranscript: Boolean(transcript),
+        nlpPredictedCount: nlpPredicted
+          ? Object.values(nlpPredicted).filter((v) => v === true).length
+          : 0,
       },
     });
 
-    return res.status(201).json(result);
+    return res.status(201).json({
+      ...result,
+      nlpPredictedSymptoms: nlpPredicted,
+      symptoms,
+    });
   },
 );
 

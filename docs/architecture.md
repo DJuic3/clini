@@ -12,11 +12,14 @@
 
 ## Data & ML
 
-- `infra/mysql` — schema + seed
-- `ml/risk-model` — LightGBM training path
-- `ml/rag` — protocol ingestion
-- `ml/nlp` — local-language symptom extraction
+- `infra/mysql` — schema + seed (`encounter_outcomes`, `assistant_interactions`)
+- `ml/risk-model` — GBDT training + eval vs `v0.1-rules`
+- `ml/rag` — TF-IDF/SVD RAG index + retrieval for `/assistant/ask`
+- `ml/nlp` — local-language symptom extraction + Q&A eval
 - `ml/federated` — federated learning scaffold
+- `ml/evals` — offline pilot monitoring snapshots
+- `ml/federated` — FedAvg logistic FL across simulated facilities
+- Admin `/models` — register latest FL round into `fl_rounds`
 
 ## Roles
 

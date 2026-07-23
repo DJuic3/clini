@@ -40,6 +40,10 @@ const tabs: Array<{ id: ChildTab; label: string }> = [
 function displayValue(value: unknown) {
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'object') return JSON.stringify(value);
+  if (typeof value === 'string') {
+    const match = value.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})/);
+    if (match) return match[1];
+  }
   return String(value);
 }
 

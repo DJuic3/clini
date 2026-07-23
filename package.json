@@ -19,7 +19,11 @@
     "db:down": "docker compose -f infra/docker-compose.yml down",
     "db:migrate": "npm run migrate --workspace=@clini_voice_ai/api",
     "db:seed": "npm run seed --workspace=@clini_voice_ai/api",
-    "db:seed:patients": "npm run seed:patients --workspace=@clini_voice_ai/api"
+    "db:seed:patients": "npm run seed:patients --workspace=@clini_voice_ai/api",
+    "db:seed:wards": "npm run seed:wards --workspace=@clini_voice_ai/api",
+    "db:export:pilot": "npm run export:pilot --workspace=@clini_voice_ai/api",
+    "ml:register-model": "npm run register:model --workspace=@clini_voice_ai/api",
+    "ml:register-fl-round": "npm run register:fl-round --workspace=@clini_voice_ai/api"
   },
   "engines": {
     "node": ">=18"

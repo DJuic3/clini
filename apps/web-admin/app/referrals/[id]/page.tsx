@@ -36,6 +36,13 @@ interface ReferralDetail {
   escalated_at: string | null;
   escalation_reason: string | null;
   workflow_notes: string | null;
+  clinician_risk_level: string | null;
+  final_disposition: string | null;
+  outcome_source: string | null;
+  clinical_outcome_notes: string | null;
+  outcome_recorded_at: string | null;
+  risk_overridden: number | boolean | null;
+  override_risk_level: string | null;
 }
 
 function parseSymptoms(value: ReferralDetail['symptoms_json']) {
@@ -136,10 +143,47 @@ export default function ReferralDetailPage() {
               {referral.outcome_notes ? (
                 <p className="muted">Outcome: {referral.outcome_notes}</p>
               ) : null}
+              {referral.clinician_risk_level || referral.final_disposition ? (
+                <div className="grid grid-4" style={{ marginTop: 12 }}>
+                  <div className="stat">
+                    <h3>Clinician risk</h3>
+                    <p>
+                      {referral.clinician_risk_level ? (
+                        <span className={`badge ${referral.clinician_risk_level}`}>
+                          {referral.clinician_risk_level}
+                        </span>
+                      ) : (
+                        '—'
+                      )}
+                    </p>
+                  </div>
+                  <div className="stat">
+                    <h3>Disposition</h3>
+                    <p style={{ fontSize: '1.05rem' }}>
+                      {referral.final_disposition?.replace(/_/g, ' ') || '—'}
+                    </p>
+                  </div>
+                  <div className="stat">
+                    <h3>Source</h3>
+                    <p style={{ fontSize: '1.05rem' }}>
+                      {referral.outcome_source || '—'}
+                    </p>
+                  </div>
+                  <div className="stat">
+                    <h3>Override</h3>
+                    <p style={{ fontSize: '1.05rem' }}>
+                      {referral.risk_overridden ? 'Yes' : 'No'}
+                    </p>
+                  </div>
+                </div>
+              ) : null}
               <p className="muted">
                 Created {new Date(referral.created_at).toLocaleString()}
                 {referral.reviewed_at
                   ? ` · Reviewed ${new Date(referral.reviewed_at).toLocaleString()}`
+                  : ''}
+                {referral.outcome_recorded_at
+                  ? ` · Labeled ${new Date(referral.outcome_recorded_at).toLocaleString()}`
                   : ''}
               </p>
             </div>

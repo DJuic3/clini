@@ -7,14 +7,17 @@ import { ChildRecordForm } from '@/components/ChildRecordForm';
 import {
   alertFields,
   type ChildAlertType,
+  type ChildhoodDisease,
   type ChildRecordSection,
   getChildDetail,
+  listChildhoodDiseases,
   normalizeInitialValue,
   numericChildId,
   payloadFromForm,
   sectionFields,
   titleize,
   updateChildSectionRecord,
+  withDiseaseOptions,
 } from '@/lib/child-records';
 
 const alertTypes: ChildAlertType[] = [
@@ -34,6 +37,13 @@ function isSection(value: string): value is ChildRecordSection {
     'lab-results',
     'physical-findings',
     'health-records',
+    'milestones',
+    'nutrition',
+    'clinic-visits',
+    'sick-assessments',
+    'lab-requests',
+    'appointments',
+    'health-education',
     'alerts',
   ].includes(value);
 }
@@ -46,12 +56,20 @@ function recordsForSection(
   if (section === 'health-records') return child.healthRecords;
   if (section === 'lab-results') return child.labResults;
   if (section === 'physical-findings') return child.physicalFindings;
+  if (section === 'clinic-visits') return child.clinicVisits || [];
+  if (section === 'sick-assessments') return child.sickAssessments || [];
+  if (section === 'lab-requests') return child.labRequests || [];
+  if (section === 'health-education') return child.healthEducation || [];
+  if (section === 'milestones') return child.milestones || [];
+  if (section === 'nutrition') return child.nutrition || [];
+  if (section === 'appointments') return child.appointments || [];
   if (section === 'alerts') {
     if (alertType === 'risk-flags') return child.riskFlags;
     if (alertType === 'conditions') return child.conditions;
     return child[alertType];
   }
-  return child[section];
+  if (section === 'guardians') return child.guardians;
+  return child[section as 'growth' | 'feeding' | 'immunizations'] || [];
 }
 
 export default function EditChildSectionRecordPage() {
@@ -63,6 +81,7 @@ export default function EditChildSectionRecordPage() {
   const section = params.section;
   const [alertType, setAlertType] = useState<ChildAlertType>('allergies');
   const [values, setValues] = useState<Record<string, string | boolean>>({});
+  const [diseases, setDiseases] = useState<ChildhoodDisease[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -74,10 +93,21 @@ export default function EditChildSectionRecordPage() {
     }
   }, []);
 
+  useEffect(() => {
+    listChildhoodDiseases()
+      .then(setDiseases)
+      .catch(() => setDiseases([]));
+  }, []);
+
   const fields = useMemo(() => {
     if (!isSection(section)) return [];
-    return section === 'alerts' ? alertFields[alertType] : sectionFields[section];
-  }, [alertType, section]);
+    const base =
+      section === 'alerts' ? alertFields[alertType] : sectionFields[section];
+    if (section === 'sick-assessments' || alertType === 'illnesses') {
+      return withDiseaseOptions(base, diseases);
+    }
+    return base;
+  }, [alertType, diseases, section]);
 
   useEffect(() => {
     if (!isSection(section)) return;
@@ -151,7 +181,21 @@ export default function EditChildSectionRecordPage() {
               saving={saving}
               submitLabel="Save record"
               onChange={(name, value) =>
-                setValues((current) => ({ ...current, [name]: value }))
+                setValues((current) => {
+                  const next = { ...current, [name]: value };
+                  if (name === 'disease_id' && typeof value === 'string' && value) {
+                    const disease = diseases.find((item) => String(item.id) === value);
+                    if (disease) {
+                      if (section === 'sick-assessments') {
+                        next.classification = disease.name;
+                      }
+                      if (alertType === 'illnesses') {
+                        next.illness_name = disease.name;
+                      }
+                    }
+                  }
+                  return next;
+                })
               }
               onSubmit={submit}
               onCancel={() => router.push(`/children/${childRef}`)}

@@ -18,6 +18,10 @@ import reportRoutes from './routes/reports';
 import settingsRoutes from './routes/settings';
 import notificationRoutes from './routes/notifications';
 import aiAdminRoutes from './routes/aiAdmin';
+import monitoringRoutes from './routes/monitoring';
+import incidentRoutes from './routes/incidents';
+import diseaseRoutes from './routes/diseases';
+import wardRoutes from './routes/wards';
 
 const app = express();
 
@@ -44,6 +48,9 @@ app.get('/health', async (_req, res) => {
 app.use('/auth', authRoutes);
 app.use('/encounters', encounterRoutes);
 app.use('/referrals', referralRoutes);
+app.use('/incidents', incidentRoutes);
+app.use('/diseases', diseaseRoutes);
+app.use('/wards', wardRoutes);
 app.use('/users', userRoutes);
 app.use('/roles', roleRoutes);
 app.use('/protocols', protocolRoutes);
@@ -54,6 +61,7 @@ app.use('/audit', auditRoutes);
 app.use('/assistant', assistantRoutes);
 app.use('/children', childRoutes);
 app.use('/reports', reportRoutes);
+app.use('/monitoring', monitoringRoutes);
 app.use('/settings', settingsRoutes);
 app.use('/notifications', notificationRoutes);
 app.use('/ai-admin', aiAdminRoutes);

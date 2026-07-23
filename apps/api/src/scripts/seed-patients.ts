@@ -503,6 +503,52 @@ async function reviewReferralIfNeeded(
      WHERE id = ?`,
     [status, reviewer.id, outcomeNotes || null, status, referralId],
   );
+
+  const rows = await query<
+    Array<{ encounter_id: number; risk_level: string | null; recommended_action: string | null }>
+  >(
+    `SELECT r.encounter_id, rs.risk_level, rs.recommended_action
+     FROM referrals r
+     LEFT JOIN risk_scores rs ON rs.encounter_id = r.encounter_id
+     WHERE r.id = :referralId
+     LIMIT 1`,
+    { referralId },
+  );
+  const row = rows[0];
+  if (!row?.risk_level) return;
+
+  const disposition =
+    status === 'cancelled'
+      ? 'other'
+      : row.recommended_action === 'home_care'
+        ? 'home_care'
+        : row.recommended_action === 'observe'
+          ? 'observe'
+          : status === 'completed'
+            ? 'admit'
+            : 'refer';
+
+  await pool.query(
+    `INSERT INTO encounter_outcomes
+       (encounter_id, referral_id, model_risk_level, clinician_risk_level,
+        final_disposition, outcome_source, recorded_by, notes)
+     VALUES (?, ?, ?, ?, ?, 'clinician', ?, ?)
+     ON DUPLICATE KEY UPDATE
+       referral_id = VALUES(referral_id),
+       clinician_risk_level = VALUES(clinician_risk_level),
+       final_disposition = VALUES(final_disposition),
+       notes = VALUES(notes),
+       updated_at = CURRENT_TIMESTAMP`,
+    [
+      row.encounter_id,
+      referralId,
+      row.risk_level,
+      row.risk_level,
+      disposition,
+      reviewer.id,
+      outcomeNotes || null,
+    ],
+  );
 }
 
 async function seedPilotMetric(

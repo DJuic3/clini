@@ -11,7 +11,17 @@ SYMPTOM_KEYWORDS = {
     "blurred_vision": ["blurred vision", "kuona zvisina kujeka"],
     "convulsions": ["convulsions", "kudetemba", "fits"],
     "vaginal_bleeding": ["bleeding", "kubuda ropa", "vaginal bleeding"],
+    "severe_abdominal_pain": [
+        "severe abdominal pain",
+        "abdominal pain",
+        "belly pain",
+    ],
     "fever": ["fever", "fivha", "kupisa muviri"],
+    "reduced_fetal_movement": [
+        "reduced fetal movement",
+        "baby not moving",
+        "less fetal movement",
+    ],
     "unable_to_feed": [
         "unable to feed",
         "unable to breastfeed",

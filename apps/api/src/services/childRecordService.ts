@@ -24,6 +24,8 @@ export interface ChildProfileRow {
   system_child_id: string;
   patient_user_id: number | null;
   facility_id: number | null;
+  ward_id?: number | null;
+  ward_name?: string | null;
   full_name: string;
   date_of_birth: Date;
   sex: 'male' | 'female';
@@ -257,15 +259,22 @@ function estimatedDobFromSymptoms(symptoms: Record<string, unknown> | string | n
   return date.toISOString().slice(0, 10);
 }
 
-export async function listChildProfiles() {
+export async function listChildProfiles(options?: { wardIds?: number[] }) {
+  const wardIds = (options?.wardIds || []).filter((id) => Number.isFinite(id) && id > 0);
+  const wardFilter =
+    wardIds.length > 0
+      ? `WHERE FIND_IN_SET(COALESCE(cp.ward_id, pu.ward_id), :wardIdsCsv)`
+      : '';
+
   return query<ChildProfileRow[]>(
-    `SELECT cp.id, cp.system_child_id, cp.patient_user_id, cp.facility_id,
+    `SELECT cp.id, cp.system_child_id, cp.patient_user_id, cp.facility_id, cp.ward_id,
             cp.full_name,
             cp.date_of_birth, cp.sex, cp.birth_weight_kg, cp.birth_height_cm,
             cp.place_of_birth, cp.place_of_birth_name, cp.multiple_birth_type,
             cp.birth_order, cp.current_address, cp.current_location, cp.notes,
             cp.profile_confirmed_at,
             f.name AS facility_name,
+            MAX(w.name) AS ward_name,
             GROUP_CONCAT(DISTINCT cg.full_name) AS guardian_names,
             COALESCE(
               NULLIF(
@@ -280,18 +289,22 @@ export async function listChildProfiles() {
      FROM child_profiles cp
      LEFT JOIN facilities f ON f.id = cp.facility_id
      LEFT JOIN users pu ON pu.id = cp.patient_user_id
+     LEFT JOIN wards w ON w.id = COALESCE(cp.ward_id, pu.ward_id)
      LEFT JOIN child_guardian_links cgl ON cgl.child_id = cp.id
      LEFT JOIN child_guardians cg ON cg.id = cgl.guardian_id
      LEFT JOIN child_risk_flags crf ON crf.child_id = cp.id AND crf.status = 'active'
+     ${wardFilter}
      GROUP BY cp.id
      ORDER BY cp.created_at DESC
      LIMIT 200`,
+    wardIds.length ? { wardIdsCsv: wardIds.join(',') } : undefined,
   ).catch(() => []);
 }
 
 export async function createChildProfile(input: {
   patient_user_id?: number | null;
   facility_id?: number | null;
+  ward_id?: number | null;
   full_name: string;
   date_of_birth: string;
   sex: 'male' | 'female';
@@ -306,17 +319,31 @@ export async function createChildProfile(input: {
   notes?: string | null;
   created_by_user_id: number;
 }) {
+  let wardId = input.ward_id || null;
+  let facilityId = input.facility_id || null;
+  if (input.patient_user_id) {
+    const mother = await query<Array<{ ward_id: number | null; facility_id: number | null }>>(
+      `SELECT ward_id, facility_id FROM users WHERE id = :id LIMIT 1`,
+      { id: input.patient_user_id },
+    );
+    if (mother[0]) {
+      wardId = wardId || mother[0].ward_id || null;
+      facilityId = facilityId || mother[0].facility_id || null;
+    }
+  }
+
   const [result] = await pool.query<ResultSetHeader>(
     `INSERT INTO child_profiles (
-       patient_user_id, facility_id, full_name, date_of_birth, sex,
+       patient_user_id, facility_id, ward_id, full_name, date_of_birth, sex,
        birth_weight_kg, birth_height_cm, place_of_birth, place_of_birth_name,
        multiple_birth_type, birth_order, current_address, current_location,
        notes, created_by_user_id
      )
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       input.patient_user_id || null,
-      input.facility_id || null,
+      facilityId,
+      wardId,
       input.full_name,
       input.date_of_birth,
       input.sex,
@@ -666,6 +693,13 @@ export async function getChildProfileRelatedRecords(childId: number) {
     labResults,
     physicalFindings,
     healthRecords,
+    milestones,
+    nutrition,
+    clinicVisits,
+    sickAssessments,
+    labRequests,
+    appointments,
+    healthEducation,
   ] = await Promise.all([
     query<Record<string, unknown>[]>(
       `SELECT * FROM child_birth_histories WHERE child_id = :childId LIMIT 1`,
@@ -703,8 +737,10 @@ export async function getChildProfileRelatedRecords(childId: number) {
       { childId },
     ).catch(() => []),
     query<Record<string, unknown>[]>(
-      `SELECT * FROM child_past_illnesses
-       WHERE child_id = :childId ORDER BY onset_date DESC LIMIT 20`,
+      `SELECT cpi.*, cd.name AS disease_name, cd.code AS disease_code
+       FROM child_past_illnesses cpi
+       LEFT JOIN childhood_diseases cd ON cd.id = cpi.disease_id
+       WHERE cpi.child_id = :childId ORDER BY cpi.onset_date DESC LIMIT 20`,
       { childId },
     ).catch(() => []),
     query<Record<string, unknown>[]>(
@@ -728,6 +764,43 @@ export async function getChildProfileRelatedRecords(childId: number) {
        WHERE chr.child_id = :childId ORDER BY chr.record_date DESC LIMIT 20`,
       { childId },
     ).catch(() => []),
+    query<Record<string, unknown>[]>(
+      `SELECT * FROM child_developmental_milestones
+       WHERE child_id = :childId ORDER BY assessed_at DESC LIMIT 30`,
+      { childId },
+    ).catch(() => []),
+    query<Record<string, unknown>[]>(
+      `SELECT * FROM child_nutrition_assessments
+       WHERE child_id = :childId ORDER BY assessed_at DESC LIMIT 20`,
+      { childId },
+    ).catch(() => []),
+    query<Record<string, unknown>[]>(
+      `SELECT * FROM child_clinic_visits
+       WHERE child_id = :childId ORDER BY visit_at DESC LIMIT 30`,
+      { childId },
+    ).catch(() => []),
+    query<Record<string, unknown>[]>(
+      `SELECT csa.*, cd.name AS disease_name, cd.code AS disease_code
+       FROM child_sick_assessments csa
+       LEFT JOIN childhood_diseases cd ON cd.id = csa.disease_id
+       WHERE csa.child_id = :childId ORDER BY csa.assessed_at DESC LIMIT 20`,
+      { childId },
+    ).catch(() => []),
+    query<Record<string, unknown>[]>(
+      `SELECT * FROM child_lab_requests
+       WHERE child_id = :childId ORDER BY requested_at DESC LIMIT 20`,
+      { childId },
+    ).catch(() => []),
+    query<Record<string, unknown>[]>(
+      `SELECT * FROM child_appointments
+       WHERE child_id = :childId ORDER BY scheduled_at DESC LIMIT 30`,
+      { childId },
+    ).catch(() => []),
+    query<Record<string, unknown>[]>(
+      `SELECT * FROM child_health_education
+       WHERE child_id = :childId ORDER BY provided_at DESC LIMIT 20`,
+      { childId },
+    ).catch(() => []),
   ]);
 
   return {
@@ -743,6 +816,13 @@ export async function getChildProfileRelatedRecords(childId: number) {
     labResults,
     physicalFindings,
     healthRecords,
+    milestones,
+    nutrition,
+    clinicVisits,
+    sickAssessments,
+    labRequests,
+    appointments,
+    healthEducation,
   };
 }
 
@@ -812,7 +892,14 @@ export type ChildRecordSection =
   | 'immunizations'
   | 'lab-results'
   | 'physical-findings'
-  | 'health-records';
+  | 'health-records'
+  | 'milestones'
+  | 'nutrition'
+  | 'clinic-visits'
+  | 'sick-assessments'
+  | 'lab-requests'
+  | 'appointments'
+  | 'health-education';
 
 const sectionConfig: Record<
   ChildRecordSection,
@@ -924,10 +1011,133 @@ const sectionConfig: Record<
     userColumn: 'recorded_by_user_id',
     dateColumn: 'record_date',
   },
+  milestones: {
+    table: 'child_developmental_milestones',
+    columns: [
+      'facility_id',
+      'assessed_at',
+      'age_months',
+      'domain',
+      'milestone_name',
+      'status',
+      'notes',
+    ],
+    userColumn: 'recorded_by_user_id',
+    dateColumn: 'assessed_at',
+  },
+  nutrition: {
+    table: 'child_nutrition_assessments',
+    columns: [
+      'facility_id',
+      'assessed_at',
+      'age_months',
+      'feeding_type',
+      'meals_per_day',
+      'appetite',
+      'nutrition_status',
+      'muac_cm',
+      'counseling_given',
+      'notes',
+    ],
+    userColumn: 'recorded_by_user_id',
+    dateColumn: 'assessed_at',
+  },
+  'clinic-visits': {
+    table: 'child_clinic_visits',
+    columns: [
+      'facility_id',
+      'visit_at',
+      'visit_type',
+      'chief_complaint',
+      'findings',
+      'plan',
+      'next_visit_date',
+      'notes',
+    ],
+    userColumn: 'recorded_by_user_id',
+    dateColumn: 'visit_at',
+  },
+  'sick-assessments': {
+    table: 'child_sick_assessments',
+    columns: [
+      'facility_id',
+      'disease_id',
+      'assessed_at',
+      'symptoms_summary',
+      'danger_signs',
+      'classification',
+      'severity',
+      'action_taken',
+      'referral_needed',
+      'notes',
+    ],
+    userColumn: 'recorded_by_user_id',
+    dateColumn: 'assessed_at',
+  },
+  'lab-requests': {
+    table: 'child_lab_requests',
+    columns: [
+      'facility_id',
+      'requested_at',
+      'test_name',
+      'reason',
+      'priority',
+      'status',
+      'result_summary',
+      'notes',
+    ],
+    userColumn: 'recorded_by_user_id',
+    dateColumn: 'requested_at',
+  },
+  appointments: {
+    table: 'child_appointments',
+    columns: [
+      'facility_id',
+      'scheduled_at',
+      'appointment_type',
+      'status',
+      'purpose',
+      'notes',
+    ],
+    userColumn: 'recorded_by_user_id',
+    dateColumn: 'scheduled_at',
+  },
+  'health-education': {
+    table: 'child_health_education',
+    columns: [
+      'facility_id',
+      'provided_at',
+      'topic',
+      'audience',
+      'method',
+      'summary',
+      'follow_up_needed',
+      'notes',
+    ],
+    userColumn: 'recorded_by_user_id',
+    dateColumn: 'provided_at',
+  },
 };
 
 export function isChildRecordSection(value: string): value is ChildRecordSection {
   return value in sectionConfig;
+}
+
+async function applyDiseaseNameDefaults(input: Record<string, unknown>) {
+  const diseaseId = Number(input.disease_id);
+  if (!Number.isFinite(diseaseId) || diseaseId <= 0) return input;
+
+  const rows = await query<Array<{ name: string }>>(
+    `SELECT name FROM childhood_diseases WHERE id = :id AND is_active = 1 LIMIT 1`,
+    { id: diseaseId },
+  );
+  const diseaseName = rows[0]?.name;
+  if (!diseaseName) return input;
+
+  const next = { ...input };
+  if (!next.classification) next.classification = diseaseName;
+  if (!next.illness_name) next.illness_name = diseaseName;
+  return next;
 }
 
 export async function createChildRelatedRecord(
@@ -937,8 +1147,10 @@ export async function createChildRelatedRecord(
   input: Record<string, unknown>,
 ) {
   const config = sectionConfig[section];
+  const enriched =
+    section === 'sick-assessments' ? await applyDiseaseNameDefaults(input) : input;
   const data = cleanInput(
-    Object.fromEntries(config.columns.map((column) => [column, input[column]])),
+    Object.fromEntries(config.columns.map((column) => [column, enriched[column]])),
   );
   const columns = ['child_id', ...Object.keys(data), config.userColumn];
   const placeholders = columns.map(() => '?').join(', ');
@@ -965,8 +1177,10 @@ export async function updateChildRelatedRecord(
   input: Record<string, unknown>,
 ) {
   const config = sectionConfig[section];
+  const enriched =
+    section === 'sick-assessments' ? await applyDiseaseNameDefaults(input) : input;
   const data = cleanInput(
-    Object.fromEntries(config.columns.map((column) => [column, input[column]])),
+    Object.fromEntries(config.columns.map((column) => [column, enriched[column]])),
   );
   const normalized = Object.fromEntries(
     Object.entries(data).map(([key, value]) => [
@@ -1123,7 +1337,15 @@ const alertConfig: Record<
   },
   illnesses: {
     table: 'child_past_illnesses',
-    columns: ['illness_name', 'onset_date', 'resolved_date', 'treatment_summary', 'outcome', 'notes'],
+    columns: [
+      'disease_id',
+      'illness_name',
+      'onset_date',
+      'resolved_date',
+      'treatment_summary',
+      'outcome',
+      'notes',
+    ],
     userColumn: 'recorded_by_user_id',
   },
   'risk-flags': {
@@ -1144,8 +1366,10 @@ export async function createChildAlertRecord(
   input: Record<string, unknown>,
 ) {
   const config = alertConfig[alertType];
+  const enriched =
+    alertType === 'illnesses' ? await applyDiseaseNameDefaults(input) : input;
   const data = cleanInput(
-    Object.fromEntries(config.columns.map((column) => [column, input[column]])),
+    Object.fromEntries(config.columns.map((column) => [column, enriched[column]])),
   );
   const columns = ['child_id', ...Object.keys(data), config.userColumn];
   const [result] = await pool.query<ResultSetHeader>(
@@ -1165,8 +1389,10 @@ export async function updateChildAlertRecord(
   input: Record<string, unknown>,
 ) {
   const config = alertConfig[alertType];
+  const enriched =
+    alertType === 'illnesses' ? await applyDiseaseNameDefaults(input) : input;
   const data = cleanInput(
-    Object.fromEntries(config.columns.map((column) => [column, input[column]])),
+    Object.fromEntries(config.columns.map((column) => [column, enriched[column]])),
   );
   const [result] = await pool.query<ResultSetHeader>(
     `UPDATE ${config.table} SET ${setClause(data)}

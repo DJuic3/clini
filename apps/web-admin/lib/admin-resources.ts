@@ -250,3 +250,30 @@ export async function updateProtocol(id: number, payload: ProtocolPayload) {
     body: JSON.stringify(payload),
   });
 }
+
+export async function createFlRound(payload: {
+  modelVersionId?: number | null;
+  roundNumber: number;
+  participants?: number;
+  status?: 'pending' | 'aggregating' | 'completed' | 'failed';
+  metrics?: Record<string, unknown>;
+}) {
+  const data = await apiFetch<{ flRoundId: number }>('/models/fl-rounds', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return data.flRoundId;
+}
+
+export async function registerLatestFlRound() {
+  return apiFetch<{
+    flRoundId: number;
+    modelVersionId: number;
+    versionLabel: string;
+    roundNumber: number;
+    participants: number;
+  }>('/models/fl-rounds/register-latest', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}

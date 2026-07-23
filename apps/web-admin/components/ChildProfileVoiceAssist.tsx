@@ -24,7 +24,7 @@ import {
   buildBravoAiChildCaptureIntro,
   buildBravoAiWakeGreeting,
 } from '@/lib/bravo-ai-phrases';
-import { RECOGNITION_LANGUAGE_OPTIONS } from '@/lib/speech-recognition';
+import { RECOGNITION_LANGUAGE_OPTIONS, getVoiceInputBlockedReason } from '@/lib/speech-recognition';
 import { speakText, stopSpeaking } from '@/lib/speech-synthesis';
 
 type VoiceFieldKey = 'full_name' | 'date_of_birth' | 'sex' | 'birth_weight_kg';
@@ -120,6 +120,7 @@ export function ChildProfileVoiceAssist({
   const [assistantStatus, setAssistantStatus] = useState(BRAVO_AI_WAKE_HINT);
   const [speaking, setSpeaking] = useState(false);
   const [autoAdvance, setAutoAdvance] = useState(true);
+  const [voiceBlockedReason, setVoiceBlockedReason] = useState<string | null>(null);
 
   const sessionModeRef = useRef(sessionMode);
   const stepIndexRef = useRef(stepIndex);
@@ -141,10 +142,10 @@ export function ChildProfileVoiceAssist({
 
   const ensureListening = useCallback(
     (reset = false) => {
-      if (!speech.supported) return;
+      if (!speech.supported || voiceBlockedReason) return;
       startListeningRef.current({ reset });
     },
-    [speech.supported],
+    [speech.supported, voiceBlockedReason],
   );
 
   const resumeCaptureListening = useCallback(async (reset = true) => {
@@ -497,6 +498,10 @@ export function ChildProfileVoiceAssist({
   );
 
   useEffect(() => {
+    setVoiceBlockedReason(getVoiceInputBlockedReason());
+  }, []);
+
+  useEffect(() => {
     return () => {
       clearAutoConfirmTimer();
       stopListeningRef.current();
@@ -505,10 +510,11 @@ export function ChildProfileVoiceAssist({
   }, [clearAutoConfirmTimer]);
 
   useEffect(() => {
+    if (voiceBlockedReason) return;
     if (!speech.supported || !wakeWordEnabled) return;
     if (wakeHandledRef.current) return;
     startWakeListening();
-  }, [speech.supported, wakeWordEnabled, startWakeListening]);
+  }, [speech.supported, voiceBlockedReason, wakeWordEnabled, startWakeListening]);
 
   useEffect(() => {
     if (!speech.supported || !wakeWordEnabled || sessionMode !== 'wake' || speaking) {
@@ -640,6 +646,22 @@ export function ChildProfileVoiceAssist({
         <p className="error">
           Voice input is not supported in this browser. Use Chrome on desktop or
           Android, or continue with the form.
+        </p>
+        <button className="btn secondary" type="button" onClick={onCancel}>
+          Back to form
+        </button>
+      </div>
+    );
+  }
+
+  if (voiceBlockedReason) {
+    return (
+      <div className="voice-assist">
+        <p className="error">{voiceBlockedReason}</p>
+        <p className="muted">
+          Voice needs a secure connection. Enable HTTPS on this server (for example
+          with nginx and Let&apos;s Encrypt), or use the form tab to enter details
+          manually.
         </p>
         <button className="btn secondary" type="button" onClick={onCancel}>
           Back to form

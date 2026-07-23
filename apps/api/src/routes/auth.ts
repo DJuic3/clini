@@ -153,7 +153,17 @@ router.post('/register', async (req, res) => {
 });
 
 router.get('/me', authenticate, async (req, res) => {
-  return res.json({ user: req.user });
+  const current = await findUserById(req.user!.id);
+  if (!current) {
+    return res.status(401).json({ error: 'User not found' });
+  }
+
+  const authUser = await toAuthUser(current);
+  const token = jwt.sign(authUser, env.jwtSecret, {
+    expiresIn: env.jwtExpiresIn,
+  } as jwt.SignOptions);
+
+  return res.json({ user: authUser, token });
 });
 
 router.patch('/profile', authenticate, async (req, res) => {

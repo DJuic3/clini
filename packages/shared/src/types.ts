@@ -7,6 +7,8 @@ export interface AuthUser {
   phone: string | null;
   email: string | null;
   facilityId: number | null;
+  /** Ward IDs assigned to caregivers (possibly multiple). */
+  wardIds: number[];
   languagePref: string;
   mustChangePassword: boolean;
   roles: RoleCode[];

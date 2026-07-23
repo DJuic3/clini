@@ -10,6 +10,8 @@ export async function createEncounter(input: {
   inputMode: 'voice' | 'form' | 'mixed';
   symptoms: SymptomPayload;
   notes?: string;
+  transcriptText?: string | null;
+  nlpPredictedSymptoms?: SymptomPayload | null;
 }) {
   const risk = assessRisk(input.symptoms);
   const connection = await pool.getConnection();
@@ -19,8 +21,10 @@ export async function createEncounter(input: {
 
     const [encResult] = await connection.query<ResultSetHeader>(
       `INSERT INTO encounters
-        (patient_user_id, created_by, facility_id, encounter_type, input_mode, symptoms_json, notes, status, completed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+        (patient_user_id, created_by, facility_id, encounter_type, input_mode,
+         symptoms_json, notes, transcript_text, nlp_predicted_symptoms_json,
+         status, completed_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
       [
         input.patientUserId,
         input.createdBy,
@@ -29,6 +33,10 @@ export async function createEncounter(input: {
         input.inputMode,
         JSON.stringify(input.symptoms),
         input.notes || null,
+        input.transcriptText || null,
+        input.nlpPredictedSymptoms
+          ? JSON.stringify(input.nlpPredictedSymptoms)
+          : null,
         risk.recommendedAction === 'refer' ? 'referred' : 'completed',
       ],
     );
@@ -86,11 +94,15 @@ export async function listEncountersForUser(user: {
   facilityId: number | null;
   permissions: string[];
 }) {
+  const select = `SELECT e.*, rs.risk_level, rs.recommended_action, rs.score,
+                         u.full_name AS patient_name
+                  FROM encounters e
+                  JOIN users u ON u.id = e.patient_user_id
+                  LEFT JOIN risk_scores rs ON rs.encounter_id = e.id`;
+
   if (user.permissions.includes('patient:read_all')) {
     return query(
-      `SELECT e.*, rs.risk_level, rs.recommended_action, rs.score
-       FROM encounters e
-       LEFT JOIN risk_scores rs ON rs.encounter_id = e.id
+      `${select}
        ORDER BY e.started_at DESC
        LIMIT 100`,
     );
@@ -98,9 +110,7 @@ export async function listEncountersForUser(user: {
 
   if (user.permissions.includes('encounter:read_facility') && user.facilityId) {
     return query(
-      `SELECT e.*, rs.risk_level, rs.recommended_action, rs.score
-       FROM encounters e
-       LEFT JOIN risk_scores rs ON rs.encounter_id = e.id
+      `${select}
        WHERE e.facility_id = :facilityId OR e.created_by = :userId
        ORDER BY e.started_at DESC
        LIMIT 100`,
@@ -110,9 +120,7 @@ export async function listEncountersForUser(user: {
 
   if (user.permissions.includes('encounter:read_linked')) {
     return query(
-      `SELECT e.*, rs.risk_level, rs.recommended_action, rs.score
-       FROM encounters e
-       LEFT JOIN risk_scores rs ON rs.encounter_id = e.id
+      `${select}
        WHERE e.patient_user_id IN (
          SELECT patient_user_id FROM patient_links
          WHERE linked_user_id = :userId AND status = 'active'
@@ -124,9 +132,7 @@ export async function listEncountersForUser(user: {
   }
 
   return query(
-    `SELECT e.*, rs.risk_level, rs.recommended_action, rs.score
-     FROM encounters e
-     LEFT JOIN risk_scores rs ON rs.encounter_id = e.id
+    `${select}
      WHERE e.patient_user_id = :userId OR e.created_by = :userId
      ORDER BY e.started_at DESC
      LIMIT 100`,
@@ -198,11 +204,22 @@ export async function listEncounterPatientOptions(user: {
   return [{ id: user.id, full_name: user.fullName }];
 }
 
+type EncounterReferralOption = {
+  id: number;
+  encounter_type: string;
+  status: string;
+  started_at: Date;
+  risk_level: string | null;
+  recommended_action: string | null;
+  patient_name: string;
+  facility_name: string | null;
+};
+
 export async function listEncounterReferralOptions(user: {
   id: number;
   facilityId: number | null;
   permissions: string[];
-}) {
+}): Promise<EncounterReferralOption[]> {
   const select = `SELECT e.id, e.encounter_type, e.status, e.started_at,
                          rs.risk_level, rs.recommended_action,
                          u.full_name AS patient_name,
@@ -213,18 +230,7 @@ export async function listEncounterReferralOptions(user: {
                   LEFT JOIN risk_scores rs ON rs.encounter_id = e.id`;
 
   if (user.permissions.includes('patient:read_all')) {
-    return query<
-      Array<{
-        id: number;
-        encounter_type: string;
-        status: string;
-        started_at: Date;
-        risk_level: string | null;
-        recommended_action: string | null;
-        patient_name: string;
-        facility_name: string | null;
-      }>
-    >(
+    return query<EncounterReferralOption[]>(
       `${select}
        ORDER BY e.started_at DESC
        LIMIT 100`,
@@ -232,7 +238,7 @@ export async function listEncounterReferralOptions(user: {
   }
 
   if (user.permissions.includes('encounter:read_facility') && user.facilityId) {
-    return query(
+    return query<EncounterReferralOption[]>(
       `${select}
        WHERE e.facility_id = :facilityId OR e.created_by = :userId
        ORDER BY e.started_at DESC
@@ -242,7 +248,7 @@ export async function listEncounterReferralOptions(user: {
   }
 
   if (user.permissions.includes('encounter:read_linked')) {
-    return query(
+    return query<EncounterReferralOption[]>(
       `${select}
        WHERE e.patient_user_id IN (
          SELECT patient_user_id FROM patient_links
@@ -254,7 +260,7 @@ export async function listEncounterReferralOptions(user: {
     ).catch(() => []);
   }
 
-  return query(
+  return query<EncounterReferralOption[]>(
     `${select}
      WHERE e.patient_user_id = :userId OR e.created_by = :userId
      ORDER BY e.started_at DESC

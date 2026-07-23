@@ -1,6 +1,7 @@
 import type { AuthUser, PermissionCode, RoleCode } from '@clini_voice_ai/shared';
 import type { ResultSetHeader } from 'mysql2';
 import { pool, query } from '../config/db';
+import { getCaregiverWardIds } from './wardService';
 
 interface UserRow {
   id: number;
@@ -10,6 +11,7 @@ interface UserRow {
   password_hash: string | null;
   pin_hash: string | null;
   facility_id: number | null;
+  ward_id: number | null;
   language_pref: string;
   is_active: number;
   must_change_password: number;
@@ -61,9 +63,10 @@ export async function getUserPermissions(
 }
 
 export async function toAuthUser(user: UserRow): Promise<AuthUser> {
-  const [roles, permissions] = await Promise.all([
+  const [roles, permissions, wardIds] = await Promise.all([
     getUserRoles(user.id),
     getUserPermissions(user.id),
+    getCaregiverWardIds(user.id),
   ]);
 
   return {
@@ -72,6 +75,11 @@ export async function toAuthUser(user: UserRow): Promise<AuthUser> {
     phone: user.phone,
     email: user.email,
     facilityId: user.facility_id,
+    wardIds: roles.includes('caregiver')
+      ? wardIds
+      : user.ward_id
+        ? [user.ward_id]
+        : [],
     languagePref: user.language_pref,
     mustChangePassword: Boolean(user.must_change_password),
     roles,
@@ -88,16 +96,28 @@ export async function listUsers() {
       email: string | null;
       facility_id: number | null;
       facility_name: string | null;
+      ward_id: number | null;
+      ward_name: string | null;
       language_pref: string;
       is_active: number;
       roles: string;
+      caregiver_ward_ids: string | null;
+      caregiver_ward_names: string | null;
     }[]
   >(
     `SELECT u.id, u.full_name, u.phone, u.email, u.facility_id,
-            f.name AS facility_name, u.language_pref, u.is_active,
-            GROUP_CONCAT(r.code) AS roles
+            f.name AS facility_name, u.ward_id, w.name AS ward_name,
+            u.language_pref, u.is_active,
+            GROUP_CONCAT(DISTINCT r.code) AS roles,
+            (SELECT GROUP_CONCAT(cw.ward_id ORDER BY cw.ward_id)
+               FROM caregiver_wards cw WHERE cw.user_id = u.id) AS caregiver_ward_ids,
+            (SELECT GROUP_CONCAT(ww.name ORDER BY ww.name SEPARATOR ', ')
+               FROM caregiver_wards cw2
+               JOIN wards ww ON ww.id = cw2.ward_id
+              WHERE cw2.user_id = u.id) AS caregiver_ward_names
      FROM users u
      LEFT JOIN facilities f ON f.id = u.facility_id
+     LEFT JOIN wards w ON w.id = u.ward_id
      LEFT JOIN user_roles ur ON ur.user_id = u.id
      LEFT JOIN roles r ON r.id = ur.role_id
      GROUP BY u.id
@@ -114,19 +134,31 @@ export async function getUserForAdmin(userId: number) {
       email: string | null;
       facility_id: number | null;
       facility_name: string | null;
+      ward_id: number | null;
+      ward_name: string | null;
       language_pref: string;
       is_active: number;
       roles: string;
+      caregiver_ward_ids: string | null;
+      caregiver_ward_names: string | null;
       created_at: Date;
       updated_at: Date;
     }[]
   >(
     `SELECT u.id, u.full_name, u.phone, u.email, u.facility_id,
-            f.name AS facility_name, u.language_pref, u.is_active,
+            f.name AS facility_name, u.ward_id, w.name AS ward_name,
+            u.language_pref, u.is_active,
             u.created_at, u.updated_at,
-            GROUP_CONCAT(r.code) AS roles
+            GROUP_CONCAT(DISTINCT r.code) AS roles,
+            (SELECT GROUP_CONCAT(cw.ward_id ORDER BY cw.ward_id)
+               FROM caregiver_wards cw WHERE cw.user_id = u.id) AS caregiver_ward_ids,
+            (SELECT GROUP_CONCAT(ww.name ORDER BY ww.name SEPARATOR ', ')
+               FROM caregiver_wards cw2
+               JOIN wards ww ON ww.id = cw2.ward_id
+              WHERE cw2.user_id = u.id) AS caregiver_ward_names
      FROM users u
      LEFT JOIN facilities f ON f.id = u.facility_id
+     LEFT JOIN wards w ON w.id = u.ward_id
      LEFT JOIN user_roles ur ON ur.user_id = u.id
      LEFT JOIN roles r ON r.id = ur.role_id
      WHERE u.id = :userId
@@ -145,13 +177,14 @@ export async function createUser(input: {
   passwordHash?: string;
   pinHash?: string;
   facilityId?: number;
+  wardId?: number | null;
   roleCode: RoleCode;
   languagePref?: string;
   mustChangePassword?: boolean;
 }) {
   const [result] = await pool.query<ResultSetHeader>(
-    `INSERT INTO users (full_name, phone, email, password_hash, pin_hash, facility_id, language_pref, must_change_password)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO users (full_name, phone, email, password_hash, pin_hash, facility_id, ward_id, language_pref, must_change_password)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       input.fullName,
       input.phone || null,
@@ -159,6 +192,7 @@ export async function createUser(input: {
       input.passwordHash || null,
       input.pinHash || null,
       input.facilityId || null,
+      input.wardId || null,
       input.languagePref || 'en',
       input.mustChangePassword ? 1 : 0,
     ],
@@ -189,17 +223,19 @@ export async function updateUser(input: {
   phone?: string | null;
   email?: string | null;
   facilityId?: number | null;
+  wardId?: number | null;
   languagePref: string;
 }) {
   const [result] = await pool.query<ResultSetHeader>(
     `UPDATE users
-     SET full_name = ?, phone = ?, email = ?, facility_id = ?, language_pref = ?
+     SET full_name = ?, phone = ?, email = ?, facility_id = ?, ward_id = ?, language_pref = ?
      WHERE id = ?`,
     [
       input.fullName,
       input.phone || null,
       input.email || null,
       input.facilityId || null,
+      input.wardId ?? null,
       input.languagePref,
       input.userId,
     ],

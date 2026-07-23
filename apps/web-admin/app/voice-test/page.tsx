@@ -10,6 +10,8 @@ interface AssistantResponse {
   redFlags: string[];
   matchedId: string | null;
   score: number;
+  retrieval?: 'rag' | 'keyword' | 'system';
+  extractedSymptoms?: Record<string, boolean>;
 }
 
 interface SpeechRecognitionResultItem {
@@ -597,7 +599,10 @@ export default function VoiceTestPage() {
     setSpeaking(false);
   }
 
-  async function askAssistant(nextQuestion?: string) {
+  async function askAssistant(
+    nextQuestion?: string,
+    inputSource: 'typed' | 'voice' = 'typed',
+  ) {
     const rawQuestion =
       nextQuestion ??
       `${question} ${interimTranscript}`.trim().replace(/\s+/g, ' ');
@@ -617,7 +622,10 @@ export default function VoiceTestPage() {
     try {
       const result = await apiFetch<AssistantResponse>('/assistant/ask', {
         method: 'POST',
-        body: JSON.stringify({ question: trimmed }),
+        body: JSON.stringify({
+          question: trimmed,
+          inputSource,
+        }),
       });
       setResponse(result);
       speak(buildSpokenReply(result));
@@ -823,7 +831,10 @@ export default function VoiceTestPage() {
                 <h2 style={{ marginTop: 0 }}>AI response</h2>
                 <p className="muted" style={{ marginTop: 0 }}>
                   Matched: {response.matchedId || 'fallback'} · Score:{' '}
-                  {response.score}
+                  {typeof response.score === 'number'
+                    ? Number(response.score).toFixed(3)
+                    : response.score}
+                  {response.retrieval ? ` · via ${response.retrieval}` : ''}
                 </p>
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
@@ -865,6 +876,22 @@ export default function VoiceTestPage() {
                       {flag}
                     </span>
                   ))}
+                </div>
+              </div>
+            ) : null}
+
+            {response.extractedSymptoms &&
+            Object.values(response.extractedSymptoms).some(Boolean) ? (
+              <div style={{ marginTop: 16 }}>
+                <p className="label">Extracted symptoms (NLP)</p>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {Object.entries(response.extractedSymptoms)
+                    .filter(([, on]) => on)
+                    .map(([key]) => (
+                      <span key={key} className="badge medium">
+                        {key}
+                      </span>
+                    ))}
                 </div>
               </div>
             ) : null}

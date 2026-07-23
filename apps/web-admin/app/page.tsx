@@ -49,7 +49,7 @@ export default function LoginPage() {
         const user = await getCurrentUser();
         if (cancelled) return;
 
-        setSession(token, user);
+        setSession(getToken() || token, user);
         router.replace(getPostLoginPath(user));
       } catch {
         if (cancelled) return;

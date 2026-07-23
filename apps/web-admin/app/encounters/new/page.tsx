@@ -38,11 +38,13 @@ export default function NewEncounterPage() {
   const [ageYears, setAgeYears] = useState('');
   const [otherSymptoms, setOtherSymptoms] = useState('');
   const [notes, setNotes] = useState('');
+  const [transcript, setTranscript] = useState('');
+  const [extracting, setExtracting] = useState(false);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(false);
   const [loadingPatients, setLoadingPatients] = useState(true);
   const [error, setError] = useState('');
-
+  const [nlpHint, setNlpHint] = useState('');
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const nextPatientUserId = params.get('patientUserId');
@@ -75,6 +77,43 @@ export default function NewEncounterPage() {
 
   function toggle(key: keyof SymptomPayload) {
     setSelected((prev) => ({ ...prev, [key]: !prev[key] }));
+  }
+
+  async function extractFromTranscript() {
+    const text = transcript.trim();
+    if (!text) {
+      setError('Enter a voice transcript first.');
+      return;
+    }
+    setExtracting(true);
+    setError('');
+    setNlpHint('');
+    try {
+      const result = await apiFetch<{
+        symptoms: SymptomPayload;
+        predictedCount: number;
+      }>('/assistant/extract-symptoms', {
+        method: 'POST',
+        body: JSON.stringify({ transcript: text }),
+      });
+      setSelected((prev) => {
+        const next = { ...prev };
+        for (const [key, value] of Object.entries(result.symptoms)) {
+          if (value === true) next[key] = true;
+        }
+        return next;
+      });
+      if (inputMode === 'form') setInputMode('mixed');
+      setNlpHint(
+        result.predictedCount > 0
+          ? `Suggested ${result.predictedCount} symptom(s) from transcript. Review before saving.`
+          : 'No known danger-sign keywords found in the transcript.',
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to extract symptoms');
+    } finally {
+      setExtracting(false);
+    }
   }
 
   async function onSubmit(e: FormEvent) {
@@ -117,6 +156,7 @@ export default function NewEncounterPage() {
           inputMode,
           symptoms,
           notes: notes || undefined,
+          transcriptText: transcript.trim() || undefined,
         }),
       });
       router.push(`/encounters/${result.encounterId}`);
@@ -219,6 +259,28 @@ export default function NewEncounterPage() {
               value={gestationalWeeks}
               onChange={(e) => setGestationalWeeks(e.target.value)}
             />
+          </div>
+
+          <div className="field">
+            <label className="label">Voice / free-text transcript</label>
+            <textarea
+              className="input"
+              rows={3}
+              value={transcript}
+              onChange={(e) => setTranscript(e.target.value)}
+              placeholder="Paste or type what was said, e.g. child has fever and fast breathing"
+            />
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 8 }}>
+              <button
+                className="btn secondary"
+                type="button"
+                disabled={extracting || !transcript.trim()}
+                onClick={extractFromTranscript}
+              >
+                {extracting ? 'Extracting…' : 'Suggest symptoms from transcript'}
+              </button>
+            </div>
+            {nlpHint ? <p className="muted">{nlpHint}</p> : null}
           </div>
 
           <div className="field">

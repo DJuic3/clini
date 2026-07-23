@@ -135,4 +135,173 @@ router.patch('/:id', requirePermissions('model:manage'), async (req, res) => {
   return res.json({ success: true });
 });
 
+router.post('/fl-rounds', requirePermissions('model:manage'), async (req, res) => {
+  const schema = z.object({
+    modelVersionId: z.number().int().positive().nullable().optional(),
+    roundNumber: z.number().int().positive(),
+    participants: z.number().int().nonnegative().default(0),
+    status: z
+      .enum(['pending', 'aggregating', 'completed', 'failed'])
+      .default('completed'),
+    metrics: z.record(z.unknown()).optional(),
+  });
+
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.flatten() });
+  }
+
+  const [result] = await pool.query<ResultSetHeader>(
+    `INSERT INTO fl_rounds
+       (model_version_id, round_number, participants, status, metrics_json, completed_at)
+     VALUES (?, ?, ?, ?, ?, CASE WHEN ? = 'completed' THEN NOW() ELSE NULL END)`,
+    [
+      parsed.data.modelVersionId ?? null,
+      parsed.data.roundNumber,
+      parsed.data.participants,
+      parsed.data.status,
+      JSON.stringify(parsed.data.metrics || {}),
+      parsed.data.status,
+    ],
+  );
+
+  await writeAudit({
+    userId: req.user!.id,
+    action: 'fl_round.create',
+    resourceType: 'fl_round',
+    resourceId: result.insertId,
+    metadata: {
+      roundNumber: parsed.data.roundNumber,
+      participants: parsed.data.participants,
+      status: parsed.data.status,
+    },
+  });
+
+  return res.status(201).json({ flRoundId: result.insertId });
+});
+
+router.post(
+  '/fl-rounds/register-latest',
+  requirePermissions('model:manage'),
+  async (req, res) => {
+    const fs = await import('fs');
+    const path = await import('path');
+    const latestPath = path.resolve(
+      __dirname,
+      '../../../../ml/federated/rounds/latest_round.json',
+    );
+    if (!fs.existsSync(latestPath)) {
+      return res.status(404).json({
+        error:
+          'No latest FL round found. Run: python ml/federated/run_round.py',
+      });
+    }
+
+    const round = JSON.parse(fs.readFileSync(latestPath, 'utf8')) as {
+      round_number: number;
+      participants?: number;
+      facility_ids?: string[];
+      algorithm?: string;
+      n_samples_total?: number;
+      metrics?: Record<string, unknown>;
+    };
+
+    const versionLabel = `v0.3-fedavg-r${String(round.round_number).padStart(3, '0')}`;
+    const artifactPath = path.resolve(
+      path.dirname(latestPath),
+      `round_${String(round.round_number).padStart(3, '0')}_model.joblib`,
+    );
+    const notes = JSON.stringify(
+      {
+        algorithm: round.algorithm,
+        facilities: round.facility_ids,
+        n_samples_total: round.n_samples_total,
+        metrics: round.metrics,
+        registered_from: 'api:/models/fl-rounds/register-latest',
+      },
+      null,
+      2,
+    );
+
+    const existingModels = await query<Array<{ id: number }>>(
+      `SELECT id FROM model_versions
+       WHERE name = 'maternal_child_risk' AND version_label = :versionLabel
+       LIMIT 1`,
+      { versionLabel },
+    );
+
+    let modelVersionId: number;
+    if (existingModels[0]?.id) {
+      modelVersionId = existingModels[0].id;
+      await pool.query(
+        `UPDATE model_versions SET artifact_path = ?, notes = ? WHERE id = ?`,
+        [artifactPath, notes, modelVersionId],
+      );
+    } else {
+      const [inserted] = await pool.query<ResultSetHeader>(
+        `INSERT INTO model_versions
+           (name, version_label, model_type, artifact_path, is_active, notes)
+         VALUES ('maternal_child_risk', ?, 'risk', ?, 0, ?)`,
+        [versionLabel, artifactPath, notes],
+      );
+      modelVersionId = inserted.insertId;
+    }
+
+    const existingRounds = await query<Array<{ id: number }>>(
+      `SELECT id FROM fl_rounds
+       WHERE model_version_id = :modelVersionId AND round_number = :roundNumber
+       LIMIT 1`,
+      { modelVersionId, roundNumber: round.round_number },
+    );
+
+    let flRoundId: number;
+    if (existingRounds[0]?.id) {
+      flRoundId = existingRounds[0].id;
+      await pool.query(
+        `UPDATE fl_rounds
+         SET participants = ?, status = 'completed', metrics_json = ?, completed_at = NOW()
+         WHERE id = ?`,
+        [
+          round.participants || 0,
+          JSON.stringify(round.metrics || {}),
+          flRoundId,
+        ],
+      );
+    } else {
+      const [inserted] = await pool.query<ResultSetHeader>(
+        `INSERT INTO fl_rounds
+           (model_version_id, round_number, participants, status, metrics_json, completed_at)
+         VALUES (?, ?, ?, 'completed', ?, NOW())`,
+        [
+          modelVersionId,
+          round.round_number,
+          round.participants || 0,
+          JSON.stringify(round.metrics || {}),
+        ],
+      );
+      flRoundId = inserted.insertId;
+    }
+
+    await writeAudit({
+      userId: req.user!.id,
+      action: 'fl_round.register_latest',
+      resourceType: 'fl_round',
+      resourceId: flRoundId,
+      metadata: {
+        roundNumber: round.round_number,
+        modelVersionId,
+        versionLabel,
+      },
+    });
+
+    return res.status(201).json({
+      flRoundId,
+      modelVersionId,
+      versionLabel,
+      roundNumber: round.round_number,
+      participants: round.participants || 0,
+    });
+  },
+);
+
 export default router;

@@ -57,3 +57,38 @@ export function getSpeechRecognitionConstructor() {
   const speechWindow = window as SpeechWindow;
   return speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition || null;
 }
+
+export function isSecureVoiceContext() {
+  if (typeof window === 'undefined') return false;
+  return window.isSecureContext;
+}
+
+export function getVoiceInputBlockedReason(): string | null {
+  if (typeof window === 'undefined') return null;
+  if (!isSpeechRecognitionSupported()) {
+    return 'Voice input is not supported in this browser. Use Chrome or Edge.';
+  }
+  if (!isSecureVoiceContext()) {
+    return 'Microphone access requires HTTPS (or localhost). This site is on HTTP, so the browser blocks voice before you speak.';
+  }
+  return null;
+}
+
+export function formatSpeechRecognitionError(error: string): string {
+  if (error === 'not-allowed') {
+    return (
+      getVoiceInputBlockedReason() ||
+      'Microphone access was blocked. Allow the mic in your browser site settings, then reload.'
+    );
+  }
+  if (error === 'audio-capture') {
+    return 'No microphone was found, or it is already in use by another app.';
+  }
+  if (error === 'service-not-allowed') {
+    return 'Speech recognition is blocked in this browser context. Use HTTPS or localhost.';
+  }
+  if (error === 'network') {
+    return 'Speech recognition needs an internet connection in this browser.';
+  }
+  return `Voice input error: ${error}`;
+}

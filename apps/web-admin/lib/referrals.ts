@@ -9,6 +9,18 @@ export type ReferralStatus =
 
 export type ReferralPriority = 'routine' | 'urgent' | 'emergency';
 
+export type RiskLevel = 'low' | 'medium' | 'high';
+
+export type Disposition =
+  | 'home_care'
+  | 'observe'
+  | 'refer'
+  | 'admit'
+  | 'discharged_home'
+  | 'other';
+
+export type OutcomeSource = 'clinician' | 'facility' | 'followup';
+
 export interface ReferralWorkflowPayload {
   status: ReferralStatus;
   priority: ReferralPriority;
@@ -18,6 +30,10 @@ export interface ReferralWorkflowPayload {
   escalationReason?: string | null;
   workflowNotes?: string | null;
   outcomeNotes?: string | null;
+  clinicianRiskLevel?: RiskLevel | null;
+  finalDisposition?: Disposition | null;
+  outcomeSource?: OutcomeSource;
+  overrideReason?: string | null;
 }
 
 export function isOverdueFollowUp(value?: string | null) {

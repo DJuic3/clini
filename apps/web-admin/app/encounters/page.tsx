@@ -7,6 +7,7 @@ import { apiFetch, getStoredUser } from '@/lib/api';
 interface EncounterRow {
   id: number;
   patient_user_id: number;
+  patient_name?: string;
   encounter_type: string;
   input_mode: string;
   status: string;
@@ -72,6 +73,7 @@ export default function EncountersPage() {
         normalizedSearch.length === 0 ||
         String(encounter.id).includes(normalizedSearch) ||
         String(encounter.patient_user_id).includes(normalizedSearch) ||
+        encounter.patient_name?.toLowerCase().includes(normalizedSearch) ||
         encounter.recommended_action?.toLowerCase().includes(normalizedSearch);
 
       return (
@@ -287,7 +289,7 @@ export default function EncountersPage() {
                         #{encounter.id}
                       </Link>
                     </td>
-                    <td>User {encounter.patient_user_id}</td>
+                    <td>{encounter.patient_name || `User ${encounter.patient_user_id}`}</td>
                     <td>{encounter.encounter_type}</td>
                     <td>{encounter.input_mode}</td>
                     <td>

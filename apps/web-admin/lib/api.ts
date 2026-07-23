@@ -168,6 +168,9 @@ export async function updateProfile(input: {
 }
 
 export async function getCurrentUser(): Promise<AuthUser> {
-  const data = await apiFetch<{ user: AuthUser }>('/auth/me');
+  const data = await apiFetch<{ user: AuthUser; token?: string }>('/auth/me');
+  if (data.token) {
+    setSession(data.token, data.user);
+  }
   return data.user;
 }

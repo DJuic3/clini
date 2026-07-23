@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  formatSpeechRecognitionError,
   getSpeechRecognitionConstructor,
   isSpeechRecognitionSupported,
   type SpeechRecognitionEvent,
@@ -92,6 +93,11 @@ export function useSpeechRecognition(defaultLang = 'en-ZW') {
       const SpeechRecognition = getSpeechRecognitionConstructor();
       if (!SpeechRecognition) {
         setError('Speech recognition is not supported in this browser.');
+        return;
+      }
+
+      if (typeof window !== 'undefined' && !window.isSecureContext) {
+        setError(formatSpeechRecognitionError('not-allowed'));
         return;
       }
 
@@ -193,12 +199,12 @@ export function useSpeechRecognition(defaultLang = 'en-ZW') {
             acceptingTranscriptRef.current = false;
             recognitionSessionRef.current += 1;
             setListening(false);
-            setError(`Voice input error: ${event.error}`);
+            setError(formatSpeechRecognitionError(event.error));
             return;
           }
 
           if (event.error !== 'no-speech') {
-            setError(`Voice input error: ${event.error}`);
+            setError(formatSpeechRecognitionError(event.error));
           }
         };
 

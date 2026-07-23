@@ -10,6 +10,13 @@ export type ChildRecordSection =
   | 'lab-results'
   | 'physical-findings'
   | 'health-records'
+  | 'milestones'
+  | 'nutrition'
+  | 'clinic-visits'
+  | 'sick-assessments'
+  | 'lab-requests'
+  | 'appointments'
+  | 'health-education'
   | 'alerts';
 
 export type ChildAlertType =
@@ -108,6 +115,7 @@ export const childProfileFields: FieldConfig[] = [
 
 const PROFILE_DISPLAY_HIDDEN_KEYS = new Set([
   'id',
+  'system_child_id',
   'patient_user_id',
   'facility_id',
   'mother_name',
@@ -131,6 +139,16 @@ export function facilityFormField(
       })),
     ],
   };
+}
+
+export function withFacilityOptions(
+  fields: FieldConfig[],
+  facilities: Array<{ id: number; name: string }>,
+): FieldConfig[] {
+  const facilityField = facilityFormField(facilities);
+  return fields.map((field) =>
+    field.name === 'facility_id' ? facilityField : field,
+  );
 }
 
 export function formatChildProfileForDisplay(
@@ -182,7 +200,7 @@ export function formatChildProfileForDisplay(
       });
       continue;
     }
-    entries.push({ label: titleize(key), value });
+    entries.push({ label: titleize(key), value: formatIsoDateTimeDisplay(value) });
   }
 
   return entries;
@@ -419,6 +437,186 @@ export const sectionFields: Record<Exclude<ChildRecordSection, 'alerts'>, FieldC
     { name: 'clinical_notes', label: 'Clinical notes', type: 'textarea' },
     { name: 'metadata_json', label: 'Metadata JSON', type: 'textarea' },
   ],
+  milestones: [
+    { name: 'facility_id', label: 'Facility ID', type: 'number' },
+    { name: 'assessed_at', label: 'Assessed at', type: 'datetime-local' },
+    { name: 'age_months', label: 'Age months', type: 'number' },
+    {
+      name: 'domain',
+      label: 'Domain',
+      type: 'select',
+      options: ['motor', 'language', 'social', 'cognitive', 'other'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    { name: 'milestone_name', label: 'Milestone', required: true },
+    {
+      name: 'status',
+      label: 'Status',
+      type: 'select',
+      options: ['achieved', 'delayed', 'not_yet', 'concern'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    { name: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+  nutrition: [
+    { name: 'facility_id', label: 'Facility ID', type: 'number' },
+    { name: 'assessed_at', label: 'Assessed at', type: 'datetime-local' },
+    { name: 'age_months', label: 'Age months', type: 'number' },
+    { name: 'feeding_type', label: 'Feeding type' },
+    { name: 'meals_per_day', label: 'Meals per day', type: 'number' },
+    {
+      name: 'appetite',
+      label: 'Appetite',
+      type: 'select',
+      options: ['good', 'fair', 'poor', 'unknown'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    {
+      name: 'nutrition_status',
+      label: 'Nutrition status',
+      type: 'select',
+      options: [
+        'normal',
+        'at_risk',
+        'moderate_malnutrition',
+        'severe_malnutrition',
+        'overweight',
+        'unknown',
+      ].map((value) => ({ value, label: titleize(value) })),
+    },
+    { name: 'muac_cm', label: 'MUAC (cm)', type: 'number' },
+    { name: 'counseling_given', label: 'Counseling given', type: 'checkbox' },
+    { name: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+  'clinic-visits': [
+    { name: 'facility_id', label: 'Facility ID', type: 'number' },
+    { name: 'visit_at', label: 'Visit at', type: 'datetime-local' },
+    {
+      name: 'visit_type',
+      label: 'Visit type',
+      type: 'select',
+      options: ['well_child', 'sick_child', 'follow_up', 'immunization', 'growth', 'other'].map(
+        (value) => ({ value, label: titleize(value) }),
+      ),
+    },
+    { name: 'chief_complaint', label: 'Chief complaint' },
+    { name: 'findings', label: 'Findings', type: 'textarea' },
+    { name: 'plan', label: 'Plan', type: 'textarea' },
+    { name: 'next_visit_date', label: 'Next visit date', type: 'date' },
+    { name: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+  'sick-assessments': [
+    { name: 'facility_id', label: 'Facility ID', type: 'number' },
+    {
+      name: 'disease_id',
+      label: 'Disease',
+      type: 'select',
+      options: [{ value: '', label: 'Select disease' }],
+      helpText: 'Choose from the childhood disease catalog.',
+    },
+    { name: 'assessed_at', label: 'Assessed at', type: 'datetime-local' },
+    { name: 'symptoms_summary', label: 'Symptoms summary', type: 'textarea' },
+    { name: 'danger_signs', label: 'Danger signs', type: 'textarea' },
+    {
+      name: 'classification',
+      label: 'Classification / diagnosis notes',
+      helpText: 'Filled from the disease name if left blank.',
+    },
+    {
+      name: 'severity',
+      label: 'Severity',
+      type: 'select',
+      options: ['low', 'medium', 'high', 'critical'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    { name: 'action_taken', label: 'Action taken', type: 'textarea' },
+    { name: 'referral_needed', label: 'Referral needed', type: 'checkbox' },
+    { name: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+  'lab-requests': [
+    { name: 'facility_id', label: 'Facility ID', type: 'number' },
+    { name: 'requested_at', label: 'Requested at', type: 'datetime-local' },
+    { name: 'test_name', label: 'Test name', required: true },
+    { name: 'reason', label: 'Reason', type: 'textarea' },
+    {
+      name: 'priority',
+      label: 'Priority',
+      type: 'select',
+      options: ['routine', 'urgent', 'stat'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    {
+      name: 'status',
+      label: 'Status',
+      type: 'select',
+      options: ['requested', 'collected', 'completed', 'cancelled'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    { name: 'result_summary', label: 'Result summary', type: 'textarea' },
+    { name: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+  appointments: [
+    { name: 'facility_id', label: 'Facility ID', type: 'number' },
+    { name: 'scheduled_at', label: 'Scheduled at', type: 'datetime-local', required: true },
+    {
+      name: 'appointment_type',
+      label: 'Appointment type',
+      type: 'select',
+      options: ['clinic', 'immunization', 'growth', 'follow_up', 'lab', 'other'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    {
+      name: 'status',
+      label: 'Status',
+      type: 'select',
+      options: ['scheduled', 'completed', 'missed', 'cancelled', 'rescheduled'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    { name: 'purpose', label: 'Purpose' },
+    { name: 'notes', label: 'Notes', type: 'textarea' },
+  ],
+  'health-education': [
+    { name: 'facility_id', label: 'Facility ID', type: 'number' },
+    { name: 'provided_at', label: 'Provided at', type: 'datetime-local' },
+    { name: 'topic', label: 'Topic', required: true },
+    {
+      name: 'audience',
+      label: 'Audience',
+      type: 'select',
+      options: ['mother', 'caregiver', 'family', 'other'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    {
+      name: 'method',
+      label: 'Method',
+      type: 'select',
+      options: ['verbal', 'leaflet', 'demo', 'group', 'other'].map((value) => ({
+        value,
+        label: titleize(value),
+      })),
+    },
+    { name: 'summary', label: 'Summary', type: 'textarea' },
+    { name: 'follow_up_needed', label: 'Follow-up needed', type: 'checkbox' },
+    { name: 'notes', label: 'Notes', type: 'textarea' },
+  ],
 };
 
 export const alertFields: Record<ChildAlertType, FieldConfig[]> = {
@@ -489,7 +687,19 @@ export const alertFields: Record<ChildAlertType, FieldConfig[]> = {
     { name: 'notes', label: 'Notes', type: 'textarea' },
   ],
   illnesses: [
-    { name: 'illness_name', label: 'Illness name', required: true },
+    {
+      name: 'disease_id',
+      label: 'Disease',
+      type: 'select',
+      options: [{ value: '', label: 'Select disease' }],
+      helpText: 'Choose from the childhood disease catalog.',
+    },
+    {
+      name: 'illness_name',
+      label: 'Illness name',
+      required: true,
+      helpText: 'Filled from the disease name if you select one above.',
+    },
     { name: 'onset_date', label: 'Onset date', type: 'date' },
     { name: 'resolved_date', label: 'Resolved date', type: 'date' },
     { name: 'treatment_summary', label: 'Treatment summary', type: 'textarea' },
@@ -548,6 +758,13 @@ export function titleize(value: string) {
   return value.replace(/-/g, '_').replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
+/** Trim ISO datetimes like 1950-07-28T22:00:00.000Z → 1950-07-28T22:00:00 */
+export function formatIsoDateTimeDisplay(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  const match = value.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})/);
+  return match ? match[1] : value;
+}
+
 export function numericChildId(childRef: string) {
   return Number(childRef.replace('profile-', ''));
 }
@@ -578,6 +795,52 @@ export function normalizeInitialValue(value: unknown) {
   if (/^\d{4}-\d{2}-\d{2}T/.test(text)) return text.slice(0, 16);
   if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
   return text;
+}
+
+export function defaultValuesForChildFields(
+  fields: FieldConfig[],
+): Record<string, string | boolean> {
+  const now = new Date();
+  const currentLocalDateTime = new Date(
+    now.getTime() - now.getTimezoneOffset() * 60000,
+  )
+    .toISOString()
+    .slice(0, 16);
+  const currentDate = currentLocalDateTime.slice(0, 10);
+  const defaults: Record<string, string | boolean> = {};
+
+  fields.forEach((field) => {
+    if (field.type === 'checkbox') {
+      defaults[field.name] = [
+        'lives_with_child',
+        'has_medical_decision_authority',
+        'is_active',
+      ].includes(field.name);
+    } else if (field.type === 'select') {
+      defaults[field.name] = field.options?.[0]?.value || '';
+    } else if (
+      field.type === 'datetime-local' &&
+      [
+        'measured_at',
+        'recorded_at',
+        'record_date',
+        'result_date',
+        'assessed_at',
+        'visit_at',
+        'requested_at',
+        'scheduled_at',
+        'provided_at',
+      ].includes(field.name)
+    ) {
+      defaults[field.name] = currentLocalDateTime;
+    } else if (field.type === 'date' && field.name === 'start_date') {
+      defaults[field.name] = currentDate;
+    } else {
+      defaults[field.name] = '';
+    }
+  });
+
+  return defaults;
 }
 
 function padDatePart(value: number) {
@@ -612,6 +875,11 @@ export function payloadFromForm(
       payload[field.name] = Number(value);
       return;
     }
+    if (field.name === 'disease_id') {
+      payload[field.name] =
+        value === '' || value === null || value === undefined ? null : Number(value);
+      return;
+    }
     if (field.type === 'number') {
       payload[field.name] = Number(value);
       return;
@@ -636,6 +904,75 @@ export function payloadFromForm(
 export async function listChildProfiles() {
   const data = await apiFetch<{ children: ChildProfileSummary[] }>('/children/profiles');
   return data.children;
+}
+
+export interface ChildhoodDisease {
+  id: number;
+  code: string;
+  name: string;
+  category: string;
+  description: string | null;
+  common_symptoms: string | null;
+  is_active: boolean | number;
+}
+
+export async function listChildhoodDiseases(options?: {
+  includeInactive?: boolean;
+}) {
+  const query = options?.includeInactive ? '?includeInactive=1' : '';
+  const data = await apiFetch<{ diseases: ChildhoodDisease[] }>(`/diseases${query}`);
+  return data.diseases;
+}
+
+export async function createChildhoodDisease(payload: {
+  code: string;
+  name: string;
+  category: string;
+  description?: string | null;
+  commonSymptoms?: string | null;
+  isActive?: boolean;
+}) {
+  const data = await apiFetch<{ diseaseId: number }>('/diseases', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return data.diseaseId;
+}
+
+export async function updateChildhoodDisease(
+  id: number,
+  payload: {
+    code?: string;
+    name?: string;
+    category?: string;
+    description?: string | null;
+    commonSymptoms?: string | null;
+    isActive?: boolean;
+  },
+) {
+  await apiFetch(`/diseases/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function withDiseaseOptions(
+  fields: FieldConfig[],
+  diseases: ChildhoodDisease[],
+): FieldConfig[] {
+  return fields.map((field) => {
+    if (field.name !== 'disease_id') return field;
+    return {
+      ...field,
+      options: [
+        { value: '', label: 'Select disease' },
+        ...diseases.map((disease) => ({
+          value: String(disease.id),
+          label: disease.name,
+        })),
+      ],
+    };
+  });
 }
 
 export async function createChildProfile(payload: Record<string, unknown>) {

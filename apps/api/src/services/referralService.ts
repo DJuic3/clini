@@ -1,6 +1,24 @@
 import type { ResultSetHeader } from 'mysql2';
 import { pool, query } from '../config/db';
 
+export type RiskLevel = 'low' | 'medium' | 'high';
+export type Disposition =
+  | 'home_care'
+  | 'observe'
+  | 'refer'
+  | 'admit'
+  | 'discharged_home'
+  | 'other';
+export type OutcomeSource = 'clinician' | 'facility' | 'followup';
+
+export interface ClinicalOutcomeInput {
+  clinicianRiskLevel?: RiskLevel | null;
+  finalDisposition?: Disposition | null;
+  outcomeSource?: OutcomeSource;
+  overrideReason?: string | null;
+  outcomeNotes?: string | null;
+}
+
 export async function listReferrals(user: {
   id: number;
   facilityId: number | null;
@@ -57,13 +75,17 @@ export async function getReferralById(id: number) {
             e.encounter_type, e.input_mode, e.status AS encounter_status,
             e.symptoms_json, e.notes AS encounter_notes, e.started_at,
             rs.risk_level, rs.score, rs.recommended_action, rs.rationale,
-            rs.model_version,
+            rs.model_version, rs.overridden AS risk_overridden,
+            rs.override_risk_level, rs.override_reason AS risk_override_reason,
+            eo.clinician_risk_level, eo.final_disposition, eo.outcome_source,
+            eo.notes AS clinical_outcome_notes, eo.recorded_at AS outcome_recorded_at,
             assigned.full_name AS assigned_to_name,
             tf.name AS transfer_facility_name,
             f.name AS facility_name
      FROM referrals r
      JOIN encounters e ON e.id = r.encounter_id
      LEFT JOIN risk_scores rs ON rs.encounter_id = e.id
+     LEFT JOIN encounter_outcomes eo ON eo.encounter_id = e.id
      LEFT JOIN users assigned ON assigned.id = r.assigned_to_user_id
      LEFT JOIN facilities tf ON tf.id = r.transfer_facility_id
      LEFT JOIN facilities f ON f.id = r.facility_id
@@ -74,11 +96,84 @@ export async function getReferralById(id: number) {
   return rows[0] || null;
 }
 
+async function upsertClinicalOutcome(input: {
+  referralId: number;
+  reviewerId: number;
+  outcome: ClinicalOutcomeInput;
+}) {
+  const { clinicianRiskLevel, finalDisposition } = input.outcome;
+  if (!clinicianRiskLevel || !finalDisposition) {
+    return;
+  }
+
+  const referralRows = await query<Array<{ encounter_id: number; risk_level: string | null }>>(
+    `SELECT r.encounter_id, rs.risk_level
+     FROM referrals r
+     LEFT JOIN risk_scores rs ON rs.encounter_id = r.encounter_id
+     WHERE r.id = :referralId
+     LIMIT 1`,
+    { referralId: input.referralId },
+  );
+  const referral = referralRows[0];
+  if (!referral) return;
+
+  const modelRisk = (referral.risk_level as RiskLevel | null) || clinicianRiskLevel;
+  const notes = input.outcome.outcomeNotes || input.outcome.overrideReason || null;
+  const source = input.outcome.outcomeSource || 'clinician';
+
+  await pool.query(
+    `INSERT INTO encounter_outcomes
+       (encounter_id, referral_id, model_risk_level, clinician_risk_level,
+        final_disposition, outcome_source, recorded_by, notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE
+       referral_id = VALUES(referral_id),
+       model_risk_level = VALUES(model_risk_level),
+       clinician_risk_level = VALUES(clinician_risk_level),
+       final_disposition = VALUES(final_disposition),
+       outcome_source = VALUES(outcome_source),
+       recorded_by = VALUES(recorded_by),
+       notes = VALUES(notes),
+       updated_at = CURRENT_TIMESTAMP`,
+    [
+      referral.encounter_id,
+      input.referralId,
+      modelRisk,
+      clinicianRiskLevel,
+      finalDisposition,
+      source,
+      input.reviewerId,
+      notes,
+    ],
+  );
+
+  const overridden = clinicianRiskLevel !== modelRisk ? 1 : 0;
+  await pool.query(
+    `UPDATE risk_scores
+     SET overridden = ?,
+         override_by = ?,
+         override_reason = ?,
+         override_risk_level = ?
+     WHERE encounter_id = ?`,
+    [
+      overridden,
+      input.reviewerId,
+      input.outcome.overrideReason ||
+        (overridden
+          ? `Clinician labeled ${clinicianRiskLevel} (model ${modelRisk})`
+          : null),
+      overridden ? clinicianRiskLevel : null,
+      referral.encounter_id,
+    ],
+  );
+}
+
 export async function reviewReferral(input: {
   referralId: number;
   reviewerId: number;
   status: 'accepted' | 'completed' | 'cancelled' | 'in_transit';
   outcomeNotes?: string;
+  clinicalOutcome?: ClinicalOutcomeInput;
 }) {
   const [result] = await pool.query<ResultSetHeader>(
     `UPDATE referrals
@@ -95,7 +190,20 @@ export async function reviewReferral(input: {
     ],
   );
 
-  return result.affectedRows > 0;
+  if (result.affectedRows === 0) return false;
+
+  if (input.clinicalOutcome) {
+    await upsertClinicalOutcome({
+      referralId: input.referralId,
+      reviewerId: input.reviewerId,
+      outcome: {
+        ...input.clinicalOutcome,
+        outcomeNotes: input.clinicalOutcome.outcomeNotes ?? input.outcomeNotes,
+      },
+    });
+  }
+
+  return true;
 }
 
 export async function updateReferralWorkflow(input: {
@@ -109,6 +217,7 @@ export async function updateReferralWorkflow(input: {
   escalationReason?: string | null;
   workflowNotes?: string | null;
   outcomeNotes?: string | null;
+  clinicalOutcome?: ClinicalOutcomeInput;
 }) {
   const escalatedAt = input.escalationReason ? 'NOW()' : 'NULL';
   const [result] = await pool.query<ResultSetHeader>(
@@ -148,7 +257,20 @@ export async function updateReferralWorkflow(input: {
     ],
   );
 
-  return result.affectedRows > 0;
+  if (result.affectedRows === 0) return false;
+
+  if (input.clinicalOutcome) {
+    await upsertClinicalOutcome({
+      referralId: input.referralId,
+      reviewerId: input.reviewerId,
+      outcome: {
+        ...input.clinicalOutcome,
+        outcomeNotes: input.clinicalOutcome.outcomeNotes ?? input.outcomeNotes,
+      },
+    });
+  }
+
+  return true;
 }
 
 export async function createManualReferral(input: {

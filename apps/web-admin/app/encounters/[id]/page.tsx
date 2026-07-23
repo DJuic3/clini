@@ -14,6 +14,8 @@ interface EncounterDetail {
   input_mode: string;
   symptoms_json: string | Record<string, unknown> | null;
   notes: string | null;
+  transcript_text: string | null;
+  nlp_predicted_symptoms_json: string | Record<string, unknown> | null;
   status: string;
   started_at: string;
   completed_at: string | null;
@@ -49,6 +51,10 @@ export default function EncounterDetailPage() {
 
   const symptoms = useMemo(
     () => parseSymptoms(encounter?.symptoms_json || null),
+    [encounter],
+  );
+  const nlpPredicted = useMemo(
+    () => parseSymptoms(encounter?.nlp_predicted_symptoms_json || null),
     [encounter],
   );
 
@@ -136,6 +142,26 @@ export default function EncounterDetailPage() {
                   ))
                 )}
               </div>
+              {encounter.transcript_text ? (
+                <div style={{ marginTop: 12 }}>
+                  <p className="label">Transcript</p>
+                  <p className="muted">{encounter.transcript_text}</p>
+                </div>
+              ) : null}
+              {Object.keys(nlpPredicted).length > 0 ? (
+                <div style={{ marginTop: 12 }}>
+                  <p className="label">NLP predicted (from transcript)</p>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                    {Object.entries(nlpPredicted)
+                      .filter(([, value]) => value === true)
+                      .map(([key]) => (
+                        <span key={key} className="badge medium">
+                          {key}
+                        </span>
+                      ))}
+                  </div>
+                </div>
+              ) : null}
               {encounter.notes ? <p>{encounter.notes}</p> : null}
             </div>
           </>

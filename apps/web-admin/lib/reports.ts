@@ -23,6 +23,22 @@ export interface FacilityActivity {
   referrals: number;
 }
 
+export interface DailyActivity {
+  date: string;
+  encounters: number;
+  referrals: number;
+  highRisk: number;
+}
+
+export interface GanttTask {
+  id: number;
+  label: string;
+  status: string;
+  priority: string;
+  startAt: string;
+  endAt: string;
+}
+
 export interface ReportSummary {
   totals: {
     encounters: number;
@@ -44,6 +60,8 @@ export interface ReportSummary {
   riskLevels: ChartRow[];
   referralStatuses: ChartRow[];
   facilityActivity: FacilityActivity[];
+  dailyActivity?: DailyActivity[];
+  ganttTasks?: GanttTask[];
 }
 
 export type ReportRow = Record<string, string | number | boolean | null | undefined>;

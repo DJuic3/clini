@@ -48,7 +48,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         const currentUser = await getCurrentUser();
         if (cancelled) return;
 
-        setSession(token, currentUser);
+        // getCurrentUser refreshes permissions and may rotate the token.
+        setSession(getToken() || token, currentUser);
         setUser(currentUser);
       } catch {
         if (cancelled) return;

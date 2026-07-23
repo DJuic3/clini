@@ -9,7 +9,11 @@
     "start": "node dist/index.js",
     "migrate": "tsx src/scripts/migrate.ts",
     "seed": "tsx src/scripts/seed.ts",
-    "seed:patients": "tsx src/scripts/seed-patients.ts"
+    "seed:patients": "tsx src/scripts/seed-patients.ts",
+    "seed:wards": "tsx src/scripts/seed-wards.ts",
+    "export:pilot": "tsx src/scripts/export-pilot-labels.ts",
+    "register:model": "tsx src/scripts/register-model-from-manifest.ts",
+    "register:fl-round": "tsx src/scripts/register-fl-round.ts"
   },
   "dependencies": {
     "@clini_voice_ai/shared": "*",

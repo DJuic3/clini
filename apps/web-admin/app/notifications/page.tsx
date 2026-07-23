@@ -18,6 +18,7 @@ function hrefFor(notification: Record<string, unknown>) {
   const type = String(notification.resourceType || '');
   const id = notification.resourceId;
   if (type === 'referral') return `/referrals/${id}`;
+  if (type === 'incident') return `/incidents/${id}`;
   if (type === 'child_profile') return `/children/profile-${id}`;
   if (type === 'user') return `/users/${id}`;
   return '';

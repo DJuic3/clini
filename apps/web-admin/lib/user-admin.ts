@@ -8,6 +8,10 @@ export interface AdminUser {
   email: string | null;
   facilityId: number | null;
   facilityName: string | null;
+  wardId?: number | null;
+  wardName?: string | null;
+  caregiverWardIds?: number[];
+  caregiverWardNames?: string[];
   languagePref: string;
   isActive: boolean;
   roles: string[];
@@ -21,11 +25,24 @@ export interface FacilityOption {
   code: string;
 }
 
+export interface WardOption {
+  id: number;
+  facilityId: number;
+  facilityName?: string | null;
+  name: string;
+  code: string | null;
+  isActive?: boolean | number;
+  caregiverCount?: number;
+  patientCount?: number;
+}
+
 export interface UserFormPayload {
   fullName: string;
   email?: string | null;
   phone?: string | null;
   facilityId?: number | null;
+  wardId?: number | null;
+  caregiverWardIds?: number[];
   languagePref: 'en' | 'sn' | 'nd';
 }
 
@@ -98,6 +115,13 @@ export interface ChildDetail {
   riskFlags: Array<Record<string, unknown>>;
   healthRecords: Array<Record<string, unknown>>;
   visits: Array<Record<string, unknown>>;
+  milestones?: Array<Record<string, unknown>>;
+  nutrition?: Array<Record<string, unknown>>;
+  clinicVisits?: Array<Record<string, unknown>>;
+  sickAssessments?: Array<Record<string, unknown>>;
+  labRequests?: Array<Record<string, unknown>>;
+  appointments?: Array<Record<string, unknown>>;
+  healthEducation?: Array<Record<string, unknown>>;
   latestEncounter?: Record<string, unknown>;
 }
 
@@ -184,4 +208,122 @@ export async function createPatientPhysicalFinding(
 export async function listFacilityOptions() {
   const data = await apiFetch<{ facilities: FacilityOption[] }>('/facilities');
   return data.facilities;
+}
+
+export async function listWardOptions(options?: {
+  facilityId?: number | null;
+  includeInactive?: boolean;
+}) {
+  const params = new URLSearchParams();
+  if (options?.facilityId) params.set('facilityId', String(options.facilityId));
+  if (options?.includeInactive) params.set('includeInactive', '1');
+  const query = params.toString() ? `?${params}` : '';
+  const data = await apiFetch<{
+    wards: Array<{
+      id: number;
+      facility_id: number;
+      facility_name?: string | null;
+      name: string;
+      code: string | null;
+      description?: string | null;
+      is_active: boolean | number;
+      caregiver_count?: number;
+      patient_count?: number;
+    }>;
+  }>(`/wards${query}`);
+  return data.wards.map((ward) => ({
+    id: ward.id,
+    facilityId: ward.facility_id,
+    facilityName: ward.facility_name || null,
+    name: ward.name,
+    code: ward.code,
+    description: ward.description || null,
+    isActive: ward.is_active,
+    caregiverCount: Number(ward.caregiver_count || 0),
+    patientCount: Number(ward.patient_count || 0),
+  }));
+}
+
+export async function getWardDetail(wardId: number) {
+  const data = await apiFetch<{
+    ward: {
+      id: number;
+      facility_id: number;
+      facility_name?: string | null;
+      name: string;
+      code: string | null;
+      description?: string | null;
+      is_active: boolean | number;
+      caregiver_count?: number;
+      patient_count?: number;
+    };
+    caregivers: Array<{
+      id: number;
+      full_name: string;
+      phone: string | null;
+      email: string | null;
+    }>;
+    patients: Array<{
+      id: number;
+      full_name: string;
+      phone: string | null;
+      email: string | null;
+    }>;
+  }>(`/wards/${wardId}`);
+
+  return {
+    ward: {
+      id: data.ward.id,
+      facilityId: data.ward.facility_id,
+      facilityName: data.ward.facility_name || null,
+      name: data.ward.name,
+      code: data.ward.code,
+      description: data.ward.description || null,
+      isActive: data.ward.is_active,
+      caregiverCount: Number(data.ward.caregiver_count || 0),
+      patientCount: Number(data.ward.patient_count || 0),
+    },
+    caregivers: data.caregivers.map((row) => ({
+      id: row.id,
+      fullName: row.full_name,
+      phone: row.phone,
+      email: row.email,
+    })),
+    patients: data.patients.map((row) => ({
+      id: row.id,
+      fullName: row.full_name,
+      phone: row.phone,
+      email: row.email,
+    })),
+  };
+}
+
+export async function createWard(payload: {
+  facilityId: number;
+  name: string;
+  code?: string | null;
+  description?: string | null;
+  isActive?: boolean;
+}) {
+  const data = await apiFetch<{ wardId: number }>('/wards', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return data.wardId;
+}
+
+export async function updateWard(
+  id: number,
+  payload: {
+    facilityId?: number;
+    name?: string;
+    code?: string | null;
+    description?: string | null;
+    isActive?: boolean;
+  },
+) {
+  await apiFetch(`/wards/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
 }

@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { ROLE_CODES, ROLE_LABELS, type RoleCode } from '@clini_voice_ai/shared';
 import { MotherHealthCardPrint } from '@/components/HealthCardPrint';
+import PregnancyCarePanel from '@/components/PregnancyCarePanel';
 import {
   assignAdminUserRole,
   type AdminUser,
@@ -15,11 +16,12 @@ import {
 } from '@/lib/user-admin';
 import { createUserPasswordReset } from '@/lib/admin-suite';
 
-type UserTab = 'overview' | 'health' | 'children' | 'access' | 'activity';
+type UserTab = 'overview' | 'health' | 'pregnancy' | 'children' | 'access' | 'activity';
 
 const tabs: Array<{ id: UserTab; label: string }> = [
   { id: 'overview', label: 'Overview' },
   { id: 'health', label: 'Health records' },
+  { id: 'pregnancy', label: 'Pregnancy care' },
   { id: 'children', label: 'Children' },
   { id: 'access', label: 'Access & roles' },
   { id: 'activity', label: 'Activity' },
@@ -147,6 +149,14 @@ export default function UserDetailPage() {
     loadUser();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get('tab') as UserTab | null;
+    if (tab && tabs.some((item) => item.id === tab)) {
+      setActiveTab(tab);
+    }
+  }, []);
 
   async function assignRole() {
     setActionLoading(true);
@@ -310,6 +320,14 @@ export default function UserDetailPage() {
                         }
                       />
                       <DetailRow label="Facility" value={user.facilityName || '—'} />
+                      <DetailRow
+                        label="Ward"
+                        value={
+                          user.roles.includes('caregiver')
+                            ? (user.caregiverWardNames || []).join(', ') || '—'
+                            : user.wardName || '—'
+                        }
+                      />
                       <DetailRow label="Language" value={user.languagePref} />
                     </div>
                   </div>
@@ -398,6 +416,20 @@ export default function UserDetailPage() {
                     addLabel="Add physical finding"
                   />
                 </div>
+              ) : null}
+
+              {activeTab === 'pregnancy' ? (
+                <PregnancyCarePanel
+                  motherUserId={user.id}
+                  motherName={user.fullName}
+                  childrenOptions={children
+                    .filter((child) => child.sourceType === 'profile')
+                    .map((child) => ({
+                      id: Number(String(child.id).replace(/^profile-/, '')),
+                      displayName: child.displayName,
+                    }))
+                    .filter((child) => Number.isFinite(child.id) && child.id > 0)}
+                />
               ) : null}
 
               {activeTab === 'children' ? (

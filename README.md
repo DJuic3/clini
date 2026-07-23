@@ -85,12 +85,24 @@ This creates maternal and under-5 child triage scenarios, caregiver links, encou
 referrals, and pilot metrics. Seeded patient accounts also use password
 `Password123!` and PIN `1234`.
 
-To build local question-answer knowledge chunks for simple AI responses:
+To build the RAG vector index used by `/assistant/ask`:
 
 ```bash
 python ml/rag/ingest.py
-python ml/nlp/qa.py "my child is breathing fast"
+python ml/rag/evaluate_rag.py
 ```
+
+To run the offline risk-model data science loop (synthetic data → LightGBM → eval vs rules):
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r ml/requirements.txt
+python ml/datasets/generate_synthetic.py --n 5000
+python ml/risk-model/train.py
+python ml/risk-model/evaluate.py --split test
+```
+
+See `ml/README.md`. Production triage still uses rule-based `v0.1-rules`.
 
 The source Q&A training records live in `data/qa/simple_health_qa.jsonl`, and
 the retrieval-friendly FAQ lives in `data/protocols/simple_health_faq.md`.

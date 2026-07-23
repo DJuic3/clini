@@ -105,6 +105,29 @@ router.post('/', requirePermissions('referral:create'), async (req, res) => {
   return res.status(201).json({ referralId: id });
 });
 
+const clinicalOutcomeSchema = z
+  .object({
+    clinicianRiskLevel: z.enum(['low', 'medium', 'high']).optional().nullable(),
+    finalDisposition: z
+      .enum(['home_care', 'observe', 'refer', 'admit', 'discharged_home', 'other'])
+      .optional()
+      .nullable(),
+    outcomeSource: z.enum(['clinician', 'facility', 'followup']).optional(),
+    overrideReason: z.string().optional().nullable(),
+    outcomeNotes: z.string().optional().nullable(),
+  })
+  .superRefine((value, ctx) => {
+    const hasRisk = Boolean(value.clinicianRiskLevel);
+    const hasDisposition = Boolean(value.finalDisposition);
+    if (hasRisk !== hasDisposition) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          'clinicianRiskLevel and finalDisposition must be provided together',
+      });
+    }
+  });
+
 router.patch(
   '/:id/review',
   requirePermissions('referral:review'),
@@ -112,6 +135,13 @@ router.patch(
     const schema = z.object({
       status: z.enum(['accepted', 'completed', 'cancelled', 'in_transit']),
       outcomeNotes: z.string().optional(),
+      clinicianRiskLevel: z.enum(['low', 'medium', 'high']).optional().nullable(),
+      finalDisposition: z
+        .enum(['home_care', 'observe', 'refer', 'admit', 'discharged_home', 'other'])
+        .optional()
+        .nullable(),
+      outcomeSource: z.enum(['clinician', 'facility', 'followup']).optional(),
+      overrideReason: z.string().optional().nullable(),
     });
 
     const parsed = schema.safeParse(req.body);
@@ -119,11 +149,23 @@ router.patch(
       return res.status(400).json({ error: parsed.error.flatten() });
     }
 
+    const clinicalOutcome = clinicalOutcomeSchema.safeParse({
+      clinicianRiskLevel: parsed.data.clinicianRiskLevel,
+      finalDisposition: parsed.data.finalDisposition,
+      outcomeSource: parsed.data.outcomeSource,
+      overrideReason: parsed.data.overrideReason,
+      outcomeNotes: parsed.data.outcomeNotes,
+    });
+    if (!clinicalOutcome.success) {
+      return res.status(400).json({ error: clinicalOutcome.error.flatten() });
+    }
+
     const ok = await reviewReferral({
       referralId: Number(req.params.id),
       reviewerId: req.user!.id,
       status: parsed.data.status,
       outcomeNotes: parsed.data.outcomeNotes,
+      clinicalOutcome: clinicalOutcome.data,
     });
 
     if (!ok) {
@@ -135,7 +177,11 @@ router.patch(
       action: 'referral.review',
       resourceType: 'referral',
       resourceId: Number(req.params.id),
-      metadata: { status: parsed.data.status },
+      metadata: {
+        status: parsed.data.status,
+        clinicianRiskLevel: parsed.data.clinicianRiskLevel,
+        finalDisposition: parsed.data.finalDisposition,
+      },
     });
 
     return res.json({ success: true });
@@ -155,11 +201,29 @@ router.patch(
       escalationReason: z.string().nullable().optional(),
       workflowNotes: z.string().nullable().optional(),
       outcomeNotes: z.string().nullable().optional(),
+      clinicianRiskLevel: z.enum(['low', 'medium', 'high']).optional().nullable(),
+      finalDisposition: z
+        .enum(['home_care', 'observe', 'refer', 'admit', 'discharged_home', 'other'])
+        .optional()
+        .nullable(),
+      outcomeSource: z.enum(['clinician', 'facility', 'followup']).optional(),
+      overrideReason: z.string().nullable().optional(),
     });
 
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) {
       return res.status(400).json({ error: parsed.error.flatten() });
+    }
+
+    const clinicalOutcome = clinicalOutcomeSchema.safeParse({
+      clinicianRiskLevel: parsed.data.clinicianRiskLevel,
+      finalDisposition: parsed.data.finalDisposition,
+      outcomeSource: parsed.data.outcomeSource,
+      overrideReason: parsed.data.overrideReason,
+      outcomeNotes: parsed.data.outcomeNotes,
+    });
+    if (!clinicalOutcome.success) {
+      return res.status(400).json({ error: clinicalOutcome.error.flatten() });
     }
 
     const referralId = Number(req.params.id);
@@ -174,6 +238,7 @@ router.patch(
       escalationReason: parsed.data.escalationReason,
       workflowNotes: parsed.data.workflowNotes,
       outcomeNotes: parsed.data.outcomeNotes,
+      clinicalOutcome: clinicalOutcome.data,
     });
 
     if (!ok) {
@@ -191,6 +256,8 @@ router.patch(
         assignedToUserId: parsed.data.assignedToUserId,
         transferFacilityId: parsed.data.transferFacilityId,
         escalated: Boolean(parsed.data.escalationReason),
+        clinicianRiskLevel: parsed.data.clinicianRiskLevel,
+        finalDisposition: parsed.data.finalDisposition,
       },
     });
 

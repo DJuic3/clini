@@ -4,6 +4,12 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../middleware/auth';
 import { query } from '../config/db';
+import { logAssistantInteraction } from '../services/assistantLogService';
+import {
+  countPredictedSymptoms,
+  extractSymptomsFromTranscript,
+} from '../services/nlpService';
+import { answerFromRag } from '../services/ragService';
 
 interface QaRecord {
   id: string;
@@ -22,6 +28,7 @@ interface AssistantAnswer {
   redFlags: string[];
   matchedId: string | null;
   score: number;
+  retrieval?: 'rag' | 'keyword' | 'system';
 }
 
 interface UserRecordSummary {
@@ -1307,6 +1314,7 @@ function answerQuestion(question: string): AssistantAnswer {
       ],
       matchedId: null,
       score: bestScore,
+      retrieval: 'keyword',
     };
   }
 
@@ -1316,14 +1324,33 @@ function answerQuestion(question: string): AssistantAnswer {
     redFlags: bestRecord.red_flags,
     matchedId: bestRecord.id,
     score: bestScore,
+    retrieval: 'keyword',
   };
 }
 
 router.use(authenticate);
 
+router.post('/extract-symptoms', async (req, res) => {
+  const schema = z.object({
+    transcript: z.string().min(2).max(2000),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.flatten() });
+  }
+
+  const symptoms = extractSymptomsFromTranscript(parsed.data.transcript);
+  return res.json({
+    transcript: parsed.data.transcript,
+    symptoms,
+    predictedCount: countPredictedSymptoms(symptoms),
+  });
+});
+
 router.post('/ask', async (req, res) => {
   const schema = z.object({
     question: z.string().min(2).max(500),
+    inputSource: z.enum(['typed', 'voice', 'api']).optional(),
   });
   const parsed = schema.safeParse(req.body);
 
@@ -1339,10 +1366,69 @@ router.post('/ask', async (req, res) => {
     statsAnswer ||
     (await answerSystemRecordQuestion(parsed.data.question, req.user));
 
-  return res.json({
+  let qaAnswer: AssistantAnswer;
+  if (recordAnswer) {
+    qaAnswer = { ...recordAnswer, retrieval: 'system' };
+  } else {
+    const keywordAnswer = answerQuestion(parsed.data.question);
+    const ragAnswer = answerFromRag(parsed.data.question);
+    const keywordConfident =
+      Boolean(keywordAnswer.matchedId) && keywordAnswer.score >= 6;
+
+    if (keywordConfident && ragAnswer?.matchedId) {
+      // Prefer keyword when both fire; keep RAG if it agrees on answer text.
+      qaAnswer =
+        ragAnswer.answer === keywordAnswer.answer
+          ? {
+              answer: ragAnswer.answer,
+              nextAction: ragAnswer.nextAction,
+              redFlags: ragAnswer.redFlags,
+              matchedId: ragAnswer.matchedId,
+              score: ragAnswer.score,
+              retrieval: 'rag',
+            }
+          : keywordAnswer;
+    } else if (keywordConfident) {
+      qaAnswer = keywordAnswer;
+    } else if (ragAnswer) {
+      qaAnswer = {
+        answer: ragAnswer.answer,
+        nextAction: ragAnswer.nextAction,
+        redFlags: ragAnswer.redFlags,
+        matchedId: ragAnswer.matchedId,
+        score: ragAnswer.score,
+        retrieval: 'rag',
+      };
+    } else {
+      qaAnswer = keywordAnswer;
+    }
+  }
+
+  const extractedSymptoms = extractSymptomsFromTranscript(parsed.data.question);
+
+  const payload = {
     question: parsed.data.question,
-    ...(recordAnswer || answerQuestion(parsed.data.question)),
-  });
+    ...qaAnswer,
+    extractedSymptoms,
+  };
+
+  try {
+    await logAssistantInteraction({
+      userId: req.user?.id,
+      question: parsed.data.question,
+      matchedId: qaAnswer.matchedId,
+      score: qaAnswer.score,
+      answer: qaAnswer.answer,
+      nextAction: qaAnswer.nextAction,
+      redFlags: qaAnswer.redFlags,
+      extractedSymptoms: { ...extractedSymptoms },
+      inputSource: parsed.data.inputSource || 'typed',
+    });
+  } catch (err) {
+    console.error('Failed to log assistant interaction', err);
+  }
+
+  return res.json(payload);
 });
 
 export default router;

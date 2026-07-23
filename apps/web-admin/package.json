@@ -11,7 +11,8 @@
     "@clini_voice_ai/shared": "*",
     "next": "^15.1.3",
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "recharts": "^3.10.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",

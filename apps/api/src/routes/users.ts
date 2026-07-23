@@ -24,6 +24,12 @@ import {
   parseSymptoms,
   summarizeSymptoms,
 } from '../services/childRecordService';
+import {
+  assertWardBelongsToFacility,
+  caregiverCanAccessPatientWard,
+  getCaregiverWardIds,
+  setCaregiverWards,
+} from '../services/wardService';
 import { writeAudit } from '../utils/audit';
 import { createNotification } from '../services/notificationService';
 import { buildResetUrl, deliverPasswordReset } from '../services/resetDeliveryService';
@@ -39,6 +45,41 @@ function isMotherAccount(roles: string | null | undefined) {
   return roles?.split(',').includes('mother') ?? false;
 }
 
+function isCaregiverAccount(roles: string | null | undefined) {
+  return roles?.split(',').includes('caregiver') ?? false;
+}
+
+function parseIdList(value: string | null | undefined) {
+  if (!value) return [] as number[];
+  return value
+    .split(',')
+    .map((part) => Number(part.trim()))
+    .filter((id) => Number.isFinite(id) && id > 0);
+}
+
+function mapAdminUser(user: Awaited<ReturnType<typeof getUserForAdmin>>) {
+  if (!user) return null;
+  return {
+    id: user.id,
+    fullName: user.full_name,
+    phone: user.phone,
+    email: user.email,
+    facilityId: user.facility_id,
+    facilityName: user.facility_name,
+    wardId: user.ward_id,
+    wardName: user.ward_name,
+    caregiverWardIds: parseIdList(user.caregiver_ward_ids),
+    caregiverWardNames: user.caregiver_ward_names
+      ? user.caregiver_ward_names.split(', ').filter(Boolean)
+      : [],
+    languagePref: user.language_pref,
+    isActive: !!user.is_active,
+    roles: user.roles ? user.roles.split(',') : [],
+    createdAt: 'created_at' in user ? user.created_at : undefined,
+    updatedAt: 'updated_at' in user ? user.updated_at : undefined,
+  };
+}
+
 async function assertMotherAccess(req: Request, res: Response, userId: number) {
   if (hasUserManage(req)) {
     return true;
@@ -48,6 +89,17 @@ async function assertMotherAccess(req: Request, res: Response, userId: number) {
   if (!user || !isMotherAccount(user.roles)) {
     res.status(403).json({ error: 'You can only access mother profiles' });
     return false;
+  }
+
+  const roles = req.user!.roles || [];
+  if (roles.includes('caregiver')) {
+    const allowed = await caregiverCanAccessPatientWard(req.user!.id, userId);
+    if (!allowed) {
+      res.status(403).json({
+        error: 'You can only access mothers in your assigned wards',
+      });
+      return false;
+    }
   }
 
   return true;
@@ -61,22 +113,19 @@ router.use(authenticate);
 
 router.get('/', requireAnyPermissions('user:manage', 'patient:create'), async (req, res) => {
   const users = await listUsers();
-  const visibleUsers = hasUserManage(req)
+  let visibleUsers = hasUserManage(req)
     ? users
     : users.filter((user) => isMotherAccount(user.roles));
 
+  if (!hasUserManage(req) && req.user!.roles.includes('caregiver')) {
+    const wardIds = await getCaregiverWardIds(req.user!.id);
+    visibleUsers = visibleUsers.filter(
+      (user) => user.ward_id != null && wardIds.includes(Number(user.ward_id)),
+    );
+  }
+
   return res.json({
-    users: visibleUsers.map((u) => ({
-      id: u.id,
-      fullName: u.full_name,
-      phone: u.phone,
-      email: u.email,
-      facilityId: u.facility_id,
-      facilityName: u.facility_name,
-      languagePref: u.language_pref,
-      isActive: !!u.is_active,
-      roles: u.roles ? u.roles.split(',') : [],
-    })),
+    users: visibleUsers.map((u) => mapAdminUser(u)!),
   });
 });
 
@@ -93,19 +142,7 @@ router.get('/:id', requireAnyPermissions('user:manage', 'patient:create'), async
   }
 
   return res.json({
-    user: {
-      id: user.id,
-      fullName: user.full_name,
-      phone: user.phone,
-      email: user.email,
-      facilityId: user.facility_id,
-      facilityName: user.facility_name,
-      languagePref: user.language_pref,
-      isActive: !!user.is_active,
-      roles: user.roles ? user.roles.split(',') : [],
-      createdAt: user.created_at,
-      updatedAt: user.updated_at,
-    },
+    user: mapAdminUser(user),
   });
 });
 
@@ -249,6 +286,8 @@ router.post('/', requireAnyPermissions('user:manage', 'patient:create'), async (
     email: z.string().email().optional(),
     roleCode: z.string(),
     facilityId: z.number().optional(),
+    wardId: z.number().int().positive().nullable().optional(),
+    caregiverWardIds: z.array(z.number().int().positive()).optional(),
     languagePref: z.enum(['en', 'sn', 'nd']).optional(),
   });
 
@@ -267,12 +306,35 @@ router.post('/', requireAnyPermissions('user:manage', 'patient:create'), async (
     });
   }
 
+  let wardId = parsed.data.wardId ?? null;
+  if (
+    parsed.data.roleCode === 'mother' &&
+    !wardId &&
+    req.user!.roles.includes('caregiver')
+  ) {
+    const caregiverWards = await getCaregiverWardIds(req.user!.id);
+    wardId = caregiverWards[0] || null;
+  }
+
+  if (wardId) {
+    const ok = await assertWardBelongsToFacility(
+      wardId,
+      parsed.data.facilityId ?? req.user!.facilityId,
+    );
+    if (!ok) {
+      return res.status(400).json({
+        error: 'Ward must belong to the selected facility',
+      });
+    }
+  }
+
   const created = await createUser({
     fullName: parsed.data.fullName,
     phone: parsed.data.phone,
     email: parsed.data.email,
     passwordHash: await bcrypt.hash(DEFAULT_INITIAL_PASSWORD, 10),
     facilityId: parsed.data.facilityId ?? req.user!.facilityId ?? undefined,
+    wardId,
     roleCode: parsed.data.roleCode,
     languagePref: parsed.data.languagePref,
     mustChangePassword: true,
@@ -291,12 +353,24 @@ router.post('/', requireAnyPermissions('user:manage', 'patient:create'), async (
     );
   }
 
+  if (
+    created &&
+    parsed.data.roleCode === 'caregiver' &&
+    parsed.data.caregiverWardIds?.length
+  ) {
+    await setCaregiverWards(
+      created.id,
+      parsed.data.caregiverWardIds,
+      req.user!.id,
+    );
+  }
+
   await writeAudit({
     userId: req.user!.id,
     action: 'user.create',
     resourceType: 'user',
     resourceId: created?.id,
-    metadata: { roleCode: parsed.data.roleCode },
+    metadata: { roleCode: parsed.data.roleCode, wardId },
   });
 
   return res.status(201).json({
@@ -317,6 +391,8 @@ router.patch('/:id', requirePermissions('user:manage'), async (req, res) => {
     phone: z.string().optional().nullable(),
     email: z.string().email().optional().nullable(),
     facilityId: z.number().optional().nullable(),
+    wardId: z.number().int().positive().nullable().optional(),
+    caregiverWardIds: z.array(z.number().int().positive()).optional(),
     languagePref: z.enum(['en', 'sn', 'nd']),
   });
 
@@ -326,17 +402,52 @@ router.patch('/:id', requirePermissions('user:manage'), async (req, res) => {
   }
 
   const userId = Number(req.params.id);
+  const existing = await getUserForAdmin(userId);
+  if (!existing) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  if (parsed.data.wardId) {
+    const ok = await assertWardBelongsToFacility(
+      parsed.data.wardId,
+      parsed.data.facilityId ?? existing.facility_id,
+    );
+    if (!ok) {
+      return res.status(400).json({
+        error: 'Ward must belong to the selected facility',
+      });
+    }
+  }
+
   const updated = await updateUser({
     userId,
     fullName: parsed.data.fullName,
     phone: parsed.data.phone,
     email: parsed.data.email,
     facilityId: parsed.data.facilityId,
+    wardId: parsed.data.wardId ?? null,
     languagePref: parsed.data.languagePref,
   });
 
   if (!updated) {
     return res.status(404).json({ error: 'User not found' });
+  }
+
+  if (
+    parsed.data.caregiverWardIds &&
+    isCaregiverAccount(existing.roles)
+  ) {
+    await setCaregiverWards(userId, parsed.data.caregiverWardIds, req.user!.id);
+  }
+
+  // Keep linked children aligned with mother's ward
+  if (isMotherAccount(existing.roles) && parsed.data.wardId !== undefined) {
+    await pool.query(
+      `UPDATE child_profiles
+       SET ward_id = ?, facility_id = COALESCE(facility_id, ?)
+       WHERE patient_user_id = ?`,
+      [parsed.data.wardId, parsed.data.facilityId ?? existing.facility_id, userId],
+    );
   }
 
   await writeAudit({
@@ -346,27 +457,14 @@ router.patch('/:id', requirePermissions('user:manage'), async (req, res) => {
     resourceId: userId,
     metadata: {
       facilityId: parsed.data.facilityId,
+      wardId: parsed.data.wardId,
       languagePref: parsed.data.languagePref,
     },
   });
 
   const user = await getUserForAdmin(userId);
   return res.json({
-    user: user
-      ? {
-          id: user.id,
-          fullName: user.full_name,
-          phone: user.phone,
-          email: user.email,
-          facilityId: user.facility_id,
-          facilityName: user.facility_name,
-          languagePref: user.language_pref,
-          isActive: !!user.is_active,
-          roles: user.roles ? user.roles.split(',') : [],
-          createdAt: user.created_at,
-          updatedAt: user.updated_at,
-        }
-      : null,
+    user: mapAdminUser(user),
   });
 });
 

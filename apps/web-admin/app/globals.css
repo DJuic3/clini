@@ -732,6 +732,56 @@ textarea {
   color: var(--ok);
 }
 
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.48);
+}
+
+.modal-panel {
+  width: min(720px, 100%);
+  max-height: min(90vh, 900px);
+  overflow: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  padding: 24px;
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.modal-header h3 {
+  margin: 0;
+}
+
+.modal-close {
+  border: none;
+  background: #e8f2ef;
+  color: var(--ink);
+  border-radius: 10px;
+  width: 36px;
+  height: 36px;
+  cursor: pointer;
+  font-size: 1.2rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.modal-close:hover {
+  background: #d7e8e2;
+}
+
 .metrics-row {
   display: flex;
   flex-wrap: wrap;
@@ -1398,3 +1448,90 @@ textarea {
     flex-direction: column;
   }
 }
+
+.chart-card {
+  min-height: 100%;
+}
+
+.chart-frame {
+  min-height: 280px;
+  width: 100%;
+}
+
+.chart-empty {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  min-height: 240px;
+  margin: 0;
+}
+
+.gantt {
+  display: grid;
+  gap: 10px;
+}
+
+.gantt-axis,
+.gantt-row {
+  align-items: center;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(140px, 220px) 1fr;
+}
+
+.gantt-axis-label {
+  min-height: 1px;
+}
+
+.gantt-axis-track {
+  color: var(--muted);
+  display: flex;
+  font-size: 0.78rem;
+  font-weight: 700;
+  justify-content: space-between;
+}
+
+.gantt-label {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gantt-label strong {
+  font-size: 0.85rem;
+}
+
+.gantt-label span {
+  color: var(--muted);
+  font-size: 0.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gantt-track {
+  background: #edf4f1;
+  border-radius: 999px;
+  height: 18px;
+  overflow: hidden;
+  position: relative;
+}
+
+.gantt-bar {
+  border-radius: 999px;
+  bottom: 2px;
+  position: absolute;
+  top: 2px;
+}
+
+@media (max-width: 720px) {
+  .gantt-axis,
+  .gantt-row {
+    grid-template-columns: 1fr;
+  }
+
+  .gantt-axis-label {
+    display: none;
+  }
+}
+

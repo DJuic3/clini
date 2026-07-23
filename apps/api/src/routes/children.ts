@@ -37,6 +37,10 @@ import {
 } from '../services/childRecordService';
 import { writeAudit } from '../utils/audit';
 import { createNotification } from '../services/notificationService';
+import {
+  caregiverCanAccessChildWard,
+  getCaregiverWardIds,
+} from '../services/wardService';
 
 const router = Router();
 
@@ -68,10 +72,19 @@ const childProfileSchema = z.object({
 
 const looseRecordSchema = z.record(z.unknown());
 
-router.get('/profiles', requireAnyPermissions('user:manage', 'patient:create'), async (_req, res) => {
+router.get('/profiles', requireAnyPermissions('user:manage', 'patient:create', 'baby_clinic:manage', 'baby_clinic:read'), async (req, res) => {
+  const isPrivileged =
+    req.user!.permissions.includes('user:manage') ||
+    req.user!.permissions.includes('patient:read_facility') ||
+    req.user!.permissions.includes('patient:read_all');
+  const wardIds =
+    !isPrivileged && req.user!.roles.includes('caregiver')
+      ? await getCaregiverWardIds(req.user!.id)
+      : undefined;
+
   const [profiles, childEncounterCases] = await Promise.all([
-    listChildProfiles(),
-    listChildEncounterCases(),
+    listChildProfiles(wardIds ? { wardIds } : undefined),
+    isPrivileged ? listChildEncounterCases() : Promise.resolve([]),
   ]);
   const linkedChildNames = await getLinkedChildNamesForEncounters(
     childEncounterCases.map((record) => record.id),
@@ -150,7 +163,7 @@ router.get('/profiles', requireAnyPermissions('user:manage', 'patient:create'), 
   });
 });
 
-router.post('/profiles', requireAnyPermissions('user:manage', 'patient:create'), async (req, res) => {
+router.post('/profiles', requireAnyPermissions('user:manage', 'patient:create', 'baby_clinic:manage', 'baby_clinic:read'), async (req, res) => {
   const parsed = childProfileSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.flatten() });
@@ -180,7 +193,7 @@ router.post('/profiles', requireAnyPermissions('user:manage', 'patient:create'),
   return res.status(201).json({ childId });
 });
 
-router.patch('/profiles/:childId', requireAnyPermissions('user:manage', 'patient:create'), async (req, res) => {
+router.patch('/profiles/:childId', requireAnyPermissions('user:manage', 'patient:create', 'baby_clinic:manage', 'baby_clinic:read'), async (req, res) => {
   const parsed = childProfileSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.flatten() });
@@ -208,7 +221,7 @@ router.patch('/profiles/:childId', requireAnyPermissions('user:manage', 'patient
 
 router.post(
   '/profiles/:childId/confirm',
-  requireAnyPermissions('user:manage', 'patient:create'),
+  requireAnyPermissions('user:manage', 'patient:create', 'baby_clinic:manage', 'baby_clinic:read'),
   async (req, res) => {
     const childId = Number(req.params.childId);
     const ok = await confirmChildProfile(childId, req.user!.id);
@@ -229,7 +242,7 @@ router.post(
 
 router.put(
   '/profiles/:childId/birth-history',
-  requireAnyPermissions('user:manage', 'patient:create'),
+  requireAnyPermissions('user:manage', 'patient:create', 'baby_clinic:manage', 'baby_clinic:read'),
   async (req, res) => {
     const parsed = looseRecordSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -253,7 +266,7 @@ router.put(
 
 router.post(
   '/profiles/:childId/guardians',
-  requireAnyPermissions('user:manage', 'patient:create'),
+  requireAnyPermissions('user:manage', 'patient:create', 'baby_clinic:manage', 'baby_clinic:read'),
   async (req, res) => {
     const parsed = looseRecordSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -277,7 +290,7 @@ router.post(
 
 router.patch(
   '/profiles/:childId/guardians/:recordId',
-  requireAnyPermissions('user:manage', 'patient:create'),
+  requireAnyPermissions('user:manage', 'patient:create', 'baby_clinic:manage', 'baby_clinic:read'),
   async (req, res) => {
     const parsed = looseRecordSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -311,7 +324,7 @@ router.patch(
 
 router.post(
   '/profiles/:childId/alerts/:alertType',
-  requireAnyPermissions('user:manage', 'patient:create'),
+  requireAnyPermissions('user:manage', 'patient:create', 'baby_clinic:manage', 'baby_clinic:read'),
   async (req, res) => {
     const alertType = String(req.params.alertType);
     if (!isChildAlertType(alertType)) {
@@ -345,7 +358,7 @@ router.post(
 
 router.patch(
   '/profiles/:childId/alerts/:alertType/:recordId',
-  requireAnyPermissions('user:manage', 'patient:create'),
+  requireAnyPermissions('user:manage', 'patient:create', 'baby_clinic:manage', 'baby_clinic:read'),
   async (req, res) => {
     const alertType = String(req.params.alertType);
     if (!isChildAlertType(alertType)) {
@@ -379,7 +392,7 @@ router.patch(
 
 router.post(
   '/profiles/:childId/:section',
-  requireAnyPermissions('user:manage', 'patient:create'),
+  requireAnyPermissions('user:manage', 'patient:create', 'baby_clinic:manage', 'baby_clinic:read'),
   async (req, res) => {
     const section = String(req.params.section);
     if (!isChildRecordSection(section)) {
@@ -413,7 +426,7 @@ router.post(
 
 router.patch(
   '/profiles/:childId/:section/:recordId',
-  requireAnyPermissions('user:manage', 'patient:create'),
+  requireAnyPermissions('user:manage', 'patient:create', 'baby_clinic:manage', 'baby_clinic:read'),
   async (req, res) => {
     const section = String(req.params.section);
     if (!isChildRecordSection(section)) {
@@ -450,7 +463,7 @@ router.patch(
   },
 );
 
-router.post('/:id/ensure-profile', requireAnyPermissions('user:manage', 'patient:create'), async (req, res) => {
+router.post('/:id/ensure-profile', requireAnyPermissions('user:manage', 'patient:create', 'baby_clinic:manage', 'baby_clinic:read'), async (req, res) => {
   const childRef = String(req.params.id);
   if (childRef.startsWith('profile-')) {
     return res.json({ childId: Number(childRef.replace('profile-', '')) });
@@ -487,7 +500,7 @@ router.post('/:id/ensure-profile', requireAnyPermissions('user:manage', 'patient
   return res.json({ childId });
 });
 
-router.get('/:id', requireAnyPermissions('user:manage', 'patient:create'), async (req, res) => {
+router.get('/:id', requireAnyPermissions('user:manage', 'patient:create', 'baby_clinic:manage', 'baby_clinic:read'), async (req, res) => {
   const childRef = String(req.params.id);
 
   if (childRef.startsWith('profile-')) {
@@ -496,6 +509,19 @@ router.get('/:id', requireAnyPermissions('user:manage', 'patient:create'), async
 
     if (!child) {
       return res.status(404).json({ error: 'Child not found' });
+    }
+
+    const isPrivileged =
+      req.user!.permissions.includes('user:manage') ||
+      req.user!.permissions.includes('patient:read_facility') ||
+      req.user!.permissions.includes('patient:read_all');
+    if (!isPrivileged && req.user!.roles.includes('caregiver')) {
+      const allowed = await caregiverCanAccessChildWard(req.user!.id, childId);
+      if (!allowed) {
+        return res.status(403).json({
+          error: 'You can only access children in your assigned wards',
+        });
+      }
     }
 
     const [guardians, relatedRecords] = await Promise.all([
