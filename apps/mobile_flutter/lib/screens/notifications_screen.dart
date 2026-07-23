@@ -1,0 +1,363 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+
+import '../models/models.dart';
+import '../services/api_client.dart';
+import '../theme/app_theme.dart';
+import 'shell_screen.dart';
+
+class NotificationsScreen extends StatefulWidget {
+  const NotificationsScreen({super.key});
+
+  @override
+  State<NotificationsScreen> createState() => _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends State<NotificationsScreen> {
+  late Future<List<AppNotification>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = context.read<ApiClient>().listNotifications();
+  }
+
+  Future<void> _reload() async {
+    setState(() {
+      _future = context.read<ApiClient>().listNotifications();
+    });
+    await _future;
+  }
+
+  Future<void> _markAll() async {
+    await context.read<ApiClient>().markAllNotificationsRead();
+    await _reload();
+  }
+
+  Future<void> _open(AppNotification notification) async {
+    if (notification.isUnread) {
+      await context.read<ApiClient>().markNotificationRead(notification.id);
+    }
+    await _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: brandAppBar(
+        'Notifications',
+        actions: [
+          TextButton(
+            onPressed: _markAll,
+            child: const Text('Mark all read'),
+          ),
+        ],
+      ),
+      body: FutureBuilder<List<AppNotification>>(
+        future: _future,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      snapshot.error.toString(),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: AppColors.danger),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(onPressed: _reload, child: const Text('Retry')),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          final items = snapshot.data ?? const [];
+          if (items.isEmpty) {
+            return const Center(
+              child: Text(
+                'No notifications yet.',
+                style: TextStyle(color: AppColors.muted),
+              ),
+            );
+          }
+
+          return RefreshIndicator(
+            onRefresh: _reload,
+            child: ListView.separated(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+              itemCount: items.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              itemBuilder: (context, index) {
+                final item = items[index];
+                final tone = switch (item.severity) {
+                  'critical' => AppColors.danger,
+                  'warning' => AppColors.warn,
+                  _ => AppColors.primary,
+                };
+                return Material(
+                  color: item.isUnread
+                      ? tone.withValues(alpha: 0.06)
+                      : Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => _open(item),
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: item.isUnread
+                              ? tone.withValues(alpha: 0.35)
+                              : AppColors.border,
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: tone.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Icon(
+                              item.severity == 'critical'
+                                  ? Icons.warning_amber_rounded
+                                  : Icons.notifications_outlined,
+                              color: tone,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        item.title,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          color: AppColors.ink,
+                                          fontSize: item.isUnread ? 15 : 14.5,
+                                        ),
+                                      ),
+                                    ),
+                                    if (item.isUnread)
+                                      Container(
+                                        width: 8,
+                                        height: 8,
+                                        decoration: BoxDecoration(
+                                          color: tone,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                if (item.message != null &&
+                                    item.message!.trim().isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    item.message!,
+                                    style: const TextStyle(
+                                      color: AppColors.muted,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                ],
+                                if (item.createdAt != null) ...[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    item.createdAt!
+                                        .split('.')
+                                        .first
+                                        .replaceFirst('T', ' '),
+                                    style: const TextStyle(
+                                      color: AppColors.muted,
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+Future<void> showSosConfirmDialog(BuildContext context) async {
+  final noteController = TextEditingController();
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) {
+      return AlertDialog(
+        title: const Text('Send SOS?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'This immediately alerts your linked caregiver and clinic nurses.',
+              style: TextStyle(height: 1.4),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: noteController,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                hintText: 'Optional note (location, what happened)',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Send SOS'),
+          ),
+        ],
+      );
+    },
+  );
+
+  if (confirmed != true || !context.mounted) {
+    noteController.dispose();
+    return;
+  }
+
+  try {
+    final result = await context.read<ApiClient>().sendSos(
+          note: noteController.text.trim().isEmpty
+              ? null
+              : noteController.text.trim(),
+        );
+    noteController.dispose();
+    if (!context.mounted) return;
+    final caregivers = result['caregiverAlerted'] ?? 0;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: AppColors.danger,
+        content: Text(
+          'SOS sent. Care team alerted'
+          '${caregivers is num && caregivers > 0 ? ' ($caregivers caregiver)' : ''}.',
+        ),
+      ),
+    );
+  } catch (err) {
+    noteController.dispose();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(err.toString())),
+    );
+  }
+}
+
+class SosButton extends StatelessWidget {
+  const SosButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => showSosConfirmDialog(context),
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            gradient: const LinearGradient(
+              colors: [Color(0xFFDC2626), Color(0xFFB91C1C)],
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.danger.withValues(alpha: 0.35),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+            child: Row(
+              children: [
+                Icon(Icons.sos_rounded, color: Colors.white, size: 34),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'SOS Emergency',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 17,
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'Alert caregiver and clinic right now',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right, color: Colors.white),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class NotificationBellButton extends StatelessWidget {
+  const NotificationBellButton({super.key, required this.unread});
+
+  final int unread;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: 'Notifications',
+      onPressed: () => context.push('/notifications'),
+      icon: Badge(
+        isLabelVisible: unread > 0,
+        label: Text(unread > 9 ? '9+' : '$unread'),
+        child: const Icon(Icons.notifications_outlined),
+      ),
+    );
+  }
+}
