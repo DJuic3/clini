@@ -14,19 +14,30 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
+class AuthException extends ApiException {
+  AuthException([super.message = 'Please sign in again.']);
+}
+
 class SessionStore {
   SessionStore({FlutterSecureStorage? storage})
       : _storage = storage ?? const FlutterSecureStorage();
 
-  static const _tokenKey = 'clini_voice_token';
-  static const _userKey = 'clini_voice_user';
+  static const _legacyTokenKey = 'clini_voice_token';
+  static const _legacyUserKey = 'clini_voice_user';
+  static const _legacyApiBaseKey = 'clini_voice_api_base';
 
   final FlutterSecureStorage _storage;
 
-  Future<String?> getToken() => _storage.read(key: _tokenKey);
+  String _tokenKey([String? base]) =>
+      'clini_voice_token::${base ?? AppConfig.apiBaseUrl}';
+
+  String _userKey([String? base]) =>
+      'clini_voice_user::${base ?? AppConfig.apiBaseUrl}';
+
+  Future<String?> getToken() => _storage.read(key: _tokenKey());
 
   Future<AuthUser?> getUser() async {
-    final raw = await _storage.read(key: _userKey);
+    final raw = await _storage.read(key: _userKey());
     if (raw == null || raw.isEmpty) return null;
     try {
       return AuthUser.fromJson(jsonDecode(raw) as Map<String, dynamic>);
@@ -36,21 +47,54 @@ class SessionStore {
   }
 
   Future<void> saveSession(String token, AuthUser user) async {
-    await _storage.write(key: _tokenKey, value: token);
-    await _storage.write(key: _userKey, value: jsonEncode(user.toJson()));
+    final base = AppConfig.apiBaseUrl;
+    await _storage.write(key: _tokenKey(base), value: token);
+    await _storage.write(
+      key: _userKey(base),
+      value: jsonEncode(user.toJson()),
+    );
   }
 
-  Future<void> clear() async {
-    await _storage.delete(key: _tokenKey);
-    await _storage.delete(key: _userKey);
+  /// Migrate old single-server session keys once.
+  Future<void> migrateLegacySessionIfNeeded() async {
+    final legacyToken = await _storage.read(key: _legacyTokenKey);
+    if (legacyToken == null || legacyToken.isEmpty) return;
+
+    final legacyBase =
+        await _storage.read(key: _legacyApiBaseKey) ?? AppConfig.apiBaseUrl;
+    final existing = await _storage.read(key: _tokenKey(legacyBase));
+    if (existing == null || existing.isEmpty) {
+      final legacyUser = await _storage.read(key: _legacyUserKey);
+      await _storage.write(key: _tokenKey(legacyBase), value: legacyToken);
+      if (legacyUser != null && legacyUser.isNotEmpty) {
+        await _storage.write(key: _userKey(legacyBase), value: legacyUser);
+      }
+    }
+    await _storage.delete(key: _legacyTokenKey);
+    await _storage.delete(key: _legacyUserKey);
+    await _storage.delete(key: _legacyApiBaseKey);
+  }
+
+  Future<void> clear({String? base}) async {
+    final target = base ?? AppConfig.apiBaseUrl;
+    await _storage.delete(key: _tokenKey(target));
+    await _storage.delete(key: _userKey(target));
+  }
+
+  Future<void> clearAll() async {
+    await clear();
+    await _storage.delete(key: _legacyTokenKey);
+    await _storage.delete(key: _legacyUserKey);
+    await _storage.delete(key: _legacyApiBaseKey);
   }
 }
 
 class ApiClient {
-  ApiClient(this._session);
+  ApiClient(this._session, {this.onUnauthorized});
 
   final SessionStore _session;
   final http.Client _http = http.Client();
+  Future<void> Function()? onUnauthorized;
 
   Uri _uri(String path) => Uri.parse('${AppConfig.apiBaseUrl}$path');
 
@@ -87,6 +131,20 @@ class ApiClient {
           ? <String, dynamic>{}
           : jsonDecode(response.body) as Map<String, dynamic>;
 
+      if (response.statusCode == 401) {
+        await _session.clear();
+        final callback = onUnauthorized;
+        if (callback != null) {
+          await callback();
+        }
+        final message = _formatError(decoded['error'], response.statusCode);
+        throw AuthException(
+          message.contains('token') || message.contains('expired')
+              ? 'Your session expired or belongs to another server. Please sign in again.'
+              : message,
+        );
+      }
+
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final error = decoded['error'];
         throw ApiException(_formatError(error, response.statusCode));
@@ -111,8 +169,11 @@ class ApiClient {
 
   String _networkMessage(String detail) {
     return 'Cannot reach the CliniVoice API at ${AppConfig.apiBaseUrl}. '
-        'Make sure the API and web admin are running on the server, '
-        'and that port ${AppConfig.serverPort} is open.';
+        'Tried localhost first, then the server. '
+        'If you are developing locally, start the API on port 4000 '
+        '(or use adb reverse / 10.0.2.2 on Android). '
+        'Otherwise ensure the server at ${AppConfig.serverHost}:'
+        '${AppConfig.serverPort} is reachable.';
   }
 
   String _formatError(Object? error, int statusCode) {
@@ -274,6 +335,72 @@ class ApiClient {
     return (data['messageId'] as num).toInt();
   }
 
+  Future<int> sendVoiceNote(
+    int conversationId,
+    String filePath, {
+    int? durationMs,
+  }) async {
+    final token = await _session.getToken();
+    final request = http.MultipartRequest(
+      'POST',
+      _uri('/care/conversations/$conversationId/voice'),
+    );
+    if (token != null && token.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    if (durationMs != null && durationMs > 0) {
+      request.fields['durationMs'] = '$durationMs';
+    }
+    request.files.add(
+      await http.MultipartFile.fromPath(
+        'audio',
+        filePath,
+        filename: 'voice-note.m4a',
+      ),
+    );
+
+    final streamed = await request.send().timeout(const Duration(seconds: 60));
+    final response = await http.Response.fromStream(streamed);
+    final decoded = response.body.isEmpty
+        ? <String, dynamic>{}
+        : jsonDecode(response.body) as Map<String, dynamic>;
+
+    if (response.statusCode == 401) {
+      await _session.clear();
+      final callback = onUnauthorized;
+      if (callback != null) await callback();
+      throw AuthException('Please sign in again.');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException(_formatError(decoded['error'], response.statusCode));
+    }
+    return (decoded['messageId'] as num).toInt();
+  }
+
+  Future<List<int>> downloadCareMedia(int messageId) async {
+    final token = await _session.getToken();
+    final response = await _http
+        .get(
+          _uri('/care/messages/$messageId/media'),
+          headers: {
+            if (token != null && token.isNotEmpty)
+              'Authorization': 'Bearer $token',
+          },
+        )
+        .timeout(const Duration(seconds: 30));
+
+    if (response.statusCode == 401) {
+      await _session.clear();
+      final callback = onUnauthorized;
+      if (callback != null) await callback();
+      throw AuthException('Please sign in again.');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException('Unable to download voice note (${response.statusCode})');
+    }
+    return response.bodyBytes;
+  }
+
   Future<List<AppNotification>> listNotifications({String status = 'all'}) async {
     final data = await request('/notifications?status=$status');
     return (data['notifications'] as List<dynamic>? ?? const [])
@@ -282,13 +409,26 @@ class ApiClient {
   }
 
   Future<void> markNotificationRead(String id) async {
-    final numeric = int.tryParse(id);
-    if (numeric == null) return;
-    await request('/notifications/$numeric/read', method: 'PATCH');
+    final encoded = Uri.encodeComponent(id);
+    await request('/notifications/$encoded/read', method: 'PATCH');
   }
 
   Future<void> markAllNotificationsRead() async {
     await request('/notifications/read-all', method: 'PATCH');
+  }
+
+  Future<void> markNotificationsForResource({
+    required String resourceType,
+    required int resourceId,
+  }) async {
+    await request(
+      '/notifications/resource/read',
+      method: 'PATCH',
+      body: {
+        'resourceType': resourceType,
+        'resourceId': resourceId,
+      },
+    );
   }
 
   Future<int> unreadNotifications() async {

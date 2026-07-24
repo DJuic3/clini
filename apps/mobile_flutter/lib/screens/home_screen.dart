@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/models.dart';
 import '../services/api_client.dart';
 import '../services/auth_controller.dart';
+import '../services/unread_inbox_controller.dart';
 import '../theme/app_theme.dart';
 import 'campaigns_screen.dart';
 import 'notifications_screen.dart';
@@ -27,6 +28,10 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _future = _load();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<UnreadInboxController>().refresh();
+    });
   }
 
   Future<_DashboardData> _load() async {
@@ -71,27 +76,27 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _reload() async {
-    setState(() => _future = _load());
-    await _future;
+    final next = _load();
+    setState(() {
+      _future = next;
+    });
+    await Future.wait([
+      next,
+      context.read<UnreadInboxController>().refresh(),
+    ]);
   }
 
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthController>().user;
+    final inbox = context.watch<UnreadInboxController>();
     if (user == null) return const SizedBox.shrink();
 
     return Scaffold(
       appBar: brandAppBar(
         'CliniVoice AI',
-        actions: [
-          FutureBuilder<_DashboardData>(
-            future: _future,
-            builder: (context, snapshot) {
-              return NotificationBellButton(
-                unread: snapshot.data?.unread ?? 0,
-              );
-            },
-          ),
+        actions: const [
+          NotificationBellButton(),
         ],
       ),
       body: RefreshIndicator(
@@ -146,7 +151,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 18),
                   ],
                   _StatRow(
-                    unread: data?.unread ?? 0,
+                    unread: inbox.unread,
                     childrenCount: data?.children.length ?? 0,
                     partnersCount: data?.partners.length ?? 0,
                     encountersCount: data?.encounters.length ?? 0,

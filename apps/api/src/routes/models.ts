@@ -46,7 +46,7 @@ router.post('/', requirePermissions('model:manage'), async (req, res) => {
   const schema = z.object({
     name: z.string().min(2),
     versionLabel: z.string().min(1),
-    modelType: z.enum(['risk', 'nlp', 'embedding']).default('risk'),
+    modelType: z.enum(['risk', 'nlp', 'embedding', 'outbreak']).default('risk'),
     artifactPath: z.string().optional(),
     isActive: z.boolean().default(false),
     notes: z.string().optional(),
@@ -89,7 +89,7 @@ router.patch('/:id', requirePermissions('model:manage'), async (req, res) => {
   const schema = z.object({
     name: z.string().min(2),
     versionLabel: z.string().min(1),
-    modelType: z.enum(['risk', 'nlp', 'embedding']),
+    modelType: z.enum(['risk', 'nlp', 'embedding', 'outbreak']),
     artifactPath: z.string().nullable().optional(),
     isActive: z.boolean(),
     notes: z.string().nullable().optional(),

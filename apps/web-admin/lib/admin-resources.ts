@@ -1,6 +1,6 @@
 import { apiFetch } from '@/lib/api';
 
-export type ModelType = 'risk' | 'nlp' | 'embedding';
+export type ModelType = 'risk' | 'nlp' | 'embedding' | 'outbreak';
 export type ProtocolSource = 'WHO' | 'MOHCC' | 'OTHER';
 
 interface RawModelVersion {

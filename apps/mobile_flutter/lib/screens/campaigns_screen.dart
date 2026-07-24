@@ -28,8 +28,11 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
   }
 
   Future<void> _reload() async {
-    setState(() => _future = _load());
-    await _future;
+    final next = _load();
+    setState(() {
+      _future = next;
+    });
+    await next;
   }
 
   @override

@@ -25,6 +25,7 @@ import wardRoutes from './routes/wards';
 import careMessageRoutes from './routes/careMessages';
 import bannerRoutes from './routes/banners';
 import campaignRoutes from './routes/campaigns';
+import outbreakRoutes from './routes/outbreaks';
 
 const app = express();
 
@@ -68,6 +69,7 @@ app.use('/assistant', assistantRoutes);
 app.use('/children', childRoutes);
 app.use('/reports', reportRoutes);
 app.use('/monitoring', monitoringRoutes);
+app.use('/outbreaks', outbreakRoutes);
 app.use('/settings', settingsRoutes);
 app.use('/notifications', notificationRoutes);
 app.use('/ai-admin', aiAdminRoutes);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getStoredUser } from '@/lib/api';
 import {
   type AdBanner,
@@ -8,6 +8,7 @@ import {
   createAdBanner,
   deleteAdBanner,
   listAdBanners,
+  swapBannerSortOrder,
   updateAdBanner,
 } from '@/lib/banners';
 
@@ -45,17 +46,145 @@ function clean(input: AdBannerInput): AdBannerInput {
   };
 }
 
+function titleize(value: string) {
+  return value.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function formatWhen(value: string | null) {
+  if (!value) return '—';
+  return String(value).slice(0, 16).replace('T', ' ');
+}
+
+function formatRange(startsAt: string | null, endsAt: string | null) {
+  if (!startsAt && !endsAt) return null;
+  if (startsAt && endsAt) return `${formatWhen(startsAt)} → ${formatWhen(endsAt)}`;
+  if (startsAt) return `From ${formatWhen(startsAt)}`;
+  return `Until ${formatWhen(endsAt)}`;
+}
+
 export default function BannersPage() {
   const [banners, setBanners] = useState<AdBanner[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<AdBanner | null>(null);
+  const [viewing, setViewing] = useState<AdBanner | null>(null);
   const [form, setForm] = useState<AdBannerInput>(emptyForm);
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>(
+    'all',
+  );
+  const [placementFilter, setPlacementFilter] = useState<
+    'any' | AdBanner['placement']
+  >('any');
+  const [audienceFilter, setAudienceFilter] = useState<
+    'any' | AdBanner['audience']
+  >('any');
+  const [imageFilter, setImageFilter] = useState<'all' | 'with' | 'without'>(
+    'all',
+  );
+  const [menuOpenId, setMenuOpenId] = useState<number | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const user = getStoredUser();
   const canManage = Boolean(user?.permissions.includes('banner:manage'));
+
+  useEffect(() => {
+    if (menuOpenId == null) return;
+
+    function onPointerDown(event: MouseEvent) {
+      if (!menuRef.current?.contains(event.target as Node)) {
+        setMenuOpenId(null);
+      }
+    }
+
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setMenuOpenId(null);
+    }
+
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpenId]);
+
+  const sortedBanners = useMemo(
+    () =>
+      [...banners].sort((a, b) => {
+        if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+        return a.id - b.id;
+      }),
+    [banners],
+  );
+
+  const filteredBanners = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+
+    return sortedBanners.filter((banner) => {
+      const haystack = [
+        banner.title,
+        banner.body,
+        banner.ctaLabel,
+        banner.placement,
+        banner.audience,
+        banner.linkUrl,
+        banner.imageUrl,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+
+      const matchesQuery =
+        normalizedQuery.length === 0 || haystack.includes(normalizedQuery);
+      const matchesStatus =
+        statusFilter === 'all' ||
+        (statusFilter === 'active' ? banner.isActive : !banner.isActive);
+      const matchesPlacement =
+        placementFilter === 'any' || banner.placement === placementFilter;
+      const matchesAudience =
+        audienceFilter === 'any' || banner.audience === audienceFilter;
+      const hasImage = Boolean(banner.imageUrl?.trim());
+      const matchesImage =
+        imageFilter === 'all' ||
+        (imageFilter === 'with' ? hasImage : !hasImage);
+
+      return (
+        matchesQuery &&
+        matchesStatus &&
+        matchesPlacement &&
+        matchesAudience &&
+        matchesImage
+      );
+    });
+  }, [
+    sortedBanners,
+    query,
+    statusFilter,
+    placementFilter,
+    audienceFilter,
+    imageFilter,
+  ]);
+
+  const activeCount = banners.filter((banner) => banner.isActive).length;
+  const inactiveCount = banners.length - activeCount;
+  const filtersActive =
+    query.trim().length > 0 ||
+    statusFilter !== 'all' ||
+    placementFilter !== 'any' ||
+    audienceFilter !== 'any' ||
+    imageFilter !== 'all';
+
+  function clearFilters() {
+    setQuery('');
+    setStatusFilter('all');
+    setPlacementFilter('any');
+    setAudienceFilter('any');
+    setImageFilter('all');
+  }
 
   async function load() {
     setLoading(true);
@@ -75,7 +204,13 @@ export default function BannersPage() {
 
   function openCreate() {
     setEditing(null);
-    setForm(emptyForm);
+    setForm({
+      ...emptyForm,
+      sortOrder:
+        sortedBanners.length > 0
+          ? Math.max(...sortedBanners.map((b) => b.sortOrder)) + 1
+          : 0,
+    });
     setFormError('');
     setShowForm(true);
   }
@@ -140,100 +275,484 @@ export default function BannersPage() {
     }
   }
 
+  async function move(banner: AdBanner, direction: -1 | 1) {
+    const index = sortedBanners.findIndex((item) => item.id === banner.id);
+    const swapWith = sortedBanners[index + direction];
+    if (!swapWith) return;
+
+    setBusyId(banner.id);
+    try {
+      await swapBannerSortOrder(banner, swapWith);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to reorder banners');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function setActive(banner: AdBanner, isActive: boolean) {
+    setBusyId(banner.id);
+    try {
+      await updateAdBanner(banner.id, { isActive });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update banner');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
-    <div className="grid" style={{ gap: 20 }}>
-      <div className="card">
+    <div className="grid" style={{ gap: 16 }}>
+      <div className="card" style={{ padding: 18 }}>
         <div
           style={{
             display: 'flex',
             justifyContent: 'space-between',
             gap: 12,
-            alignItems: 'center',
+            alignItems: 'flex-start',
             flexWrap: 'wrap',
           }}
         >
           <div>
-            <h2 style={{ margin: 0 }}>Ad banners</h2>
-            <p className="muted" style={{ marginBottom: 0 }}>
-              Image ads for the mobile home carousel. Set an Image URL for each
-              banner — mobile only shows banners with images.
+            <h2 style={{ margin: '0 0 6px', fontSize: '1.25rem' }}>Ad banners</h2>
+            <p className="muted" style={{ margin: 0, fontSize: '0.875rem' }}>
+              Image ads for the mobile home carousel. Mobile only shows banners
+              with images.
             </p>
           </div>
           {canManage ? (
-            <button className="btn" type="button" onClick={openCreate}>
+            <button
+              className="btn"
+              type="button"
+              onClick={openCreate}
+              style={{ fontSize: '0.875rem' }}
+            >
               New banner
             </button>
           ) : null}
+        </div>
+
+        <div className="metrics-row" style={{ marginTop: 16 }}>
+          <span>
+            <strong>{loading ? '—' : banners.length}</strong> total
+          </span>
+          <span>
+            <strong>{loading ? '—' : activeCount}</strong> active
+          </span>
+          <span>
+            <strong>{loading ? '—' : inactiveCount}</strong> inactive
+          </span>
+          <span>
+            <strong>{loading ? '—' : filteredBanners.length}</strong> matching
+          </span>
+        </div>
+      </div>
+
+      <div className="card" style={{ padding: 18 }}>
+        <div className="grid grid-4" style={{ marginBottom: 12 }}>
+          <div className="field" style={{ marginBottom: 0, gridColumn: 'span 2' }}>
+            <label
+              className="label"
+              htmlFor="banner-search"
+              style={{ fontSize: '0.8rem' }}
+            >
+              Search
+            </label>
+            <input
+              id="banner-search"
+              className="input"
+              style={{ fontSize: '0.875rem', padding: '8px 10px' }}
+              placeholder="Title, body, CTA, link…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label
+              className="label"
+              htmlFor="banner-status-filter"
+              style={{ fontSize: '0.8rem' }}
+            >
+              Status
+            </label>
+            <select
+              id="banner-status-filter"
+              className="input"
+              style={{ fontSize: '0.875rem', padding: '8px 10px' }}
+              value={statusFilter}
+              onChange={(e) =>
+                setStatusFilter(e.target.value as 'all' | 'active' | 'inactive')
+              }
+            >
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label
+              className="label"
+              htmlFor="banner-placement-filter"
+              style={{ fontSize: '0.8rem' }}
+            >
+              Placement
+            </label>
+            <select
+              id="banner-placement-filter"
+              className="input"
+              style={{ fontSize: '0.875rem', padding: '8px 10px' }}
+              value={placementFilter}
+              onChange={(e) =>
+                setPlacementFilter(
+                  e.target.value as 'any' | AdBanner['placement'],
+                )
+              }
+            >
+              <option value="any">Any placement</option>
+              <option value="home">Home</option>
+              <option value="care">Care</option>
+              <option value="all">All</option>
+            </select>
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label
+              className="label"
+              htmlFor="banner-audience-filter"
+              style={{ fontSize: '0.8rem' }}
+            >
+              Audience
+            </label>
+            <select
+              id="banner-audience-filter"
+              className="input"
+              style={{ fontSize: '0.875rem', padding: '8px 10px' }}
+              value={audienceFilter}
+              onChange={(e) =>
+                setAudienceFilter(e.target.value as 'any' | AdBanner['audience'])
+              }
+            >
+              <option value="any">Any audience</option>
+              <option value="all">All users</option>
+              <option value="mother">Mothers</option>
+              <option value="caregiver">Caregivers</option>
+              <option value="staff">Staff</option>
+            </select>
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label
+              className="label"
+              htmlFor="banner-image-filter"
+              style={{ fontSize: '0.8rem' }}
+            >
+              Image
+            </label>
+            <select
+              id="banner-image-filter"
+              className="input"
+              style={{ fontSize: '0.875rem', padding: '8px 10px' }}
+              value={imageFilter}
+              onChange={(e) =>
+                setImageFilter(e.target.value as 'all' | 'with' | 'without')
+              }
+            >
+              <option value="all">Any</option>
+              <option value="with">Has image</option>
+              <option value="without">No image</option>
+            </select>
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            gap: 8,
+            flexWrap: 'wrap',
+            alignItems: 'center',
+          }}
+        >
+          <button
+            className="btn secondary"
+            type="button"
+            onClick={clearFilters}
+            disabled={!filtersActive}
+            style={{ fontSize: '0.8125rem', padding: '8px 12px' }}
+          >
+            Clear filters
+          </button>
+          <p className="muted" style={{ margin: 0, fontSize: '0.8125rem' }}>
+            Showing {filteredBanners.length} of {banners.length}
+            {canManage ? ' · Use ↑↓ to change carousel order' : ''}
+          </p>
         </div>
       </div>
 
       {error ? <p className="error">{error}</p> : null}
 
-      <div className="card">
-        <h2 style={{ marginTop: 0 }}>Banners</h2>
+      <div className="card" style={{ padding: 18 }}>
         {loading ? <p className="muted">Loading…</p> : null}
-        {!loading && banners.length === 0 ? (
-          <p className="muted">No banners yet.</p>
+        {!loading && filteredBanners.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>
+            {banners.length === 0
+              ? 'No banners yet. Create one for the mobile carousel.'
+              : 'No banners match these filters.'}
+          </p>
         ) : null}
-        <div className="grid" style={{ gap: 12 }}>
-          {banners.map((banner) => (
-            <div
-              key={banner.id}
-              style={{
-                border: '1px solid var(--border, #e5e7eb)',
-                borderRadius: 12,
-                padding: 14,
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  gap: 12,
-                  flexWrap: 'wrap',
-                }}
+
+        <div className="campaign-list">
+          {filteredBanners.map((banner) => {
+            const globalIndex = sortedBanners.findIndex(
+              (item) => item.id === banner.id,
+            );
+            const when = formatRange(banner.startsAt, banner.endsAt);
+            const busy = busyId === banner.id;
+
+            return (
+              <article
+                key={banner.id}
+                className={`campaign-row${banner.isActive ? '' : ' is-inactive'}`}
               >
-                <div>
-                  <strong>{banner.title}</strong>
-                  <p className="muted" style={{ margin: '6px 0 0' }}>
-                    {banner.placement} · {banner.audience} · order{' '}
-                    {banner.sortOrder} · {banner.isActive ? 'active' : 'inactive'}
-                  </p>
-                </div>
                 {canManage ? (
-                  <div style={{ display: 'flex', gap: 8 }}>
+                  <div className="campaign-sort">
                     <button
                       className="btn secondary"
                       type="button"
-                      onClick={() => openEdit(banner)}
+                      title="Move up"
+                      disabled={busy || globalIndex <= 0}
+                      onClick={() => move(banner, -1)}
                     >
-                      Edit
+                      ↑
                     </button>
                     <button
                       className="btn secondary"
                       type="button"
-                      onClick={() => remove(banner)}
+                      title="Move down"
+                      disabled={busy || globalIndex >= sortedBanners.length - 1}
+                      onClick={() => move(banner, 1)}
                     >
-                      Delete
+                      ↓
                     </button>
                   </div>
-                ) : null}
-              </div>
-              {banner.body ? <p style={{ marginTop: 10 }}>{banner.body}</p> : null}
-              {banner.imageUrl ? (
-                <p className="muted" style={{ wordBreak: 'break-all' }}>
-                  Image: {banner.imageUrl}
-                </p>
-              ) : null}
-              {banner.linkUrl ? (
-                <p className="muted" style={{ wordBreak: 'break-all' }}>
-                  Link: {banner.linkUrl}
-                </p>
-              ) : null}
-            </div>
-          ))}
+                ) : (
+                  <div />
+                )}
+
+                {banner.imageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    className="campaign-thumb"
+                    src={banner.imageUrl}
+                    alt=""
+                  />
+                ) : (
+                  <div className="campaign-thumb campaign-thumb--empty">
+                    No image
+                  </div>
+                )}
+
+                <div className="campaign-main">
+                  <div className="campaign-title-row">
+                    <strong>{banner.title}</strong>
+                    <span className={`badge ${banner.isActive ? 'ok' : 'warn'}`}>
+                      {banner.isActive ? 'Active' : 'Inactive'}
+                    </span>
+                    <span className="badge">{titleize(banner.placement)}</span>
+                  </div>
+
+                  {banner.body ? (
+                    <p className="campaign-summary">{banner.body}</p>
+                  ) : null}
+
+                  <div className="campaign-meta">
+                    <span>Audience: {titleize(banner.audience)}</span>
+                    <span>Order #{banner.sortOrder}</span>
+                    {banner.ctaLabel ? <span>{banner.ctaLabel}</span> : null}
+                    {when ? <span>{when}</span> : null}
+                  </div>
+                </div>
+
+                <div
+                  className="campaign-actions"
+                  ref={menuOpenId === banner.id ? menuRef : undefined}
+                >
+                  <div className="menu-dropdown">
+                    <button
+                      className="btn secondary"
+                      type="button"
+                      aria-expanded={menuOpenId === banner.id}
+                      aria-haspopup="menu"
+                      disabled={busy}
+                      onClick={() =>
+                        setMenuOpenId((current) =>
+                          current === banner.id ? null : banner.id,
+                        )
+                      }
+                    >
+                      Actions ▾
+                    </button>
+                    {menuOpenId === banner.id ? (
+                      <div className="menu-dropdown__panel" role="menu">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setMenuOpenId(null);
+                            setViewing(banner);
+                          }}
+                        >
+                          View
+                        </button>
+                        {canManage ? (
+                          <>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                setMenuOpenId(null);
+                                openEdit(banner);
+                              }}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={busy}
+                              onClick={() => {
+                                setMenuOpenId(null);
+                                setActive(banner, !banner.isActive);
+                              }}
+                            >
+                              {banner.isActive ? 'Deactivate' : 'Activate'}
+                            </button>
+                            <div className="menu-dropdown__divider" />
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="is-danger"
+                              onClick={() => {
+                                setMenuOpenId(null);
+                                remove(banner);
+                              }}
+                            >
+                              Delete
+                            </button>
+                          </>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
         </div>
       </div>
+
+      {viewing ? (
+        <div className="modal-backdrop" role="presentation">
+          <div className="modal-panel" role="dialog" aria-modal="true">
+            <div className="modal-header">
+              <div>
+                <h3 style={{ marginBottom: 4 }}>Banner details</h3>
+                <p className="muted" style={{ margin: 0, fontSize: '0.875rem' }}>
+                  {titleize(viewing.placement)} · {titleize(viewing.audience)}
+                </p>
+              </div>
+              <button
+                className="modal-close"
+                type="button"
+                onClick={() => setViewing(null)}
+              >
+                ×
+              </button>
+            </div>
+            {viewing.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={viewing.imageUrl}
+                alt={viewing.title}
+                style={{
+                  width: '100%',
+                  maxHeight: 240,
+                  objectFit: 'cover',
+                  borderRadius: 12,
+                  marginBottom: 14,
+                  border: '1px solid var(--border)',
+                }}
+              />
+            ) : null}
+            <div className="campaign-title-row" style={{ marginBottom: 8 }}>
+              <h2 style={{ margin: 0 }}>{viewing.title}</h2>
+              <span className={`badge ${viewing.isActive ? 'ok' : 'warn'}`}>
+                {viewing.isActive ? 'Active' : 'Inactive'}
+              </span>
+            </div>
+            {viewing.body ? (
+              <p style={{ marginTop: 0, lineHeight: 1.45 }}>{viewing.body}</p>
+            ) : null}
+            <div className="grid grid-2" style={{ gap: 12 }}>
+              <div>
+                <div className="label">CTA</div>
+                <div>{viewing.ctaLabel || '—'}</div>
+              </div>
+              <div>
+                <div className="label">Sort order</div>
+                <div>#{viewing.sortOrder}</div>
+              </div>
+              <div>
+                <div className="label">Starts</div>
+                <div>{formatWhen(viewing.startsAt)}</div>
+              </div>
+              <div>
+                <div className="label">Ends</div>
+                <div>{formatWhen(viewing.endsAt)}</div>
+              </div>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <div className="label">Image URL</div>
+                <div style={{ wordBreak: 'break-all' }}>
+                  {viewing.imageUrl || '—'}
+                </div>
+              </div>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <div className="label">Link URL</div>
+                <div style={{ wordBreak: 'break-all' }}>
+                  {viewing.linkUrl || '—'}
+                </div>
+              </div>
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: 8,
+                marginTop: 16,
+              }}
+            >
+              {canManage ? (
+                <button
+                  className="btn secondary"
+                  type="button"
+                  onClick={() => {
+                    setViewing(null);
+                    openEdit(viewing);
+                  }}
+                >
+                  Edit
+                </button>
+              ) : null}
+              <button
+                className="btn"
+                type="button"
+                onClick={() => setViewing(null)}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {showForm ? (
         <div className="modal-backdrop" role="presentation">

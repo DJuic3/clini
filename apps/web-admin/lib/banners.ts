@@ -55,3 +55,11 @@ export async function deleteAdBanner(id: number) {
     method: 'DELETE',
   });
 }
+
+/** Swap sort order with another banner. */
+export async function swapBannerSortOrder(a: AdBanner, b: AdBanner) {
+  await Promise.all([
+    updateAdBanner(a.id, { sortOrder: b.sortOrder }),
+    updateAdBanner(b.id, { sortOrder: a.sortOrder }),
+  ]);
+}

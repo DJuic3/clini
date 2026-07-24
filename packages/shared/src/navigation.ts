@@ -101,6 +101,15 @@ export const APP_NAV_ITEMS: NavItem[] = [
     icon: 'diseases',
   },
   {
+    id: 'outbreaks',
+    href: '/outbreaks',
+    label: 'Outbreak early warning',
+    description: 'Detect rising child illness patterns by clinic and disease',
+    permissions: ['pilot:read'],
+    section: 'clinical',
+    icon: 'outbreaks',
+  },
+  {
     id: 'mothers',
     href: '/mothers',
     label: 'Mothers',
@@ -136,6 +145,16 @@ export const APP_NAV_ITEMS: NavItem[] = [
     permissions: [],
     section: 'clinical',
     icon: 'notifications',
+  },
+  {
+    id: 'care-chat',
+    href: '/care-chat',
+    label: 'Care chat',
+    description: 'View caregiver–mother chats and reply as the mother',
+    permissions: ['user:manage', 'message:use'],
+    permissionMode: 'all',
+    section: 'clinical',
+    icon: 'chat',
   },
   {
     id: 'protocols',

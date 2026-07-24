@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../models/models.dart';
 import '../services/api_client.dart';
 import '../services/app_preferences.dart';
+import '../services/unread_inbox_controller.dart';
 import '../theme/app_theme.dart';
 import 'shell_screen.dart';
 
@@ -29,18 +30,31 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       _future = context.read<ApiClient>().listNotifications();
     });
     await _future;
+    if (mounted) {
+      await context.read<UnreadInboxController>().refresh();
+    }
   }
 
   Future<void> _markAll() async {
-    await context.read<ApiClient>().markAllNotificationsRead();
+    await context.read<UnreadInboxController>().markAllRead();
     await _reload();
   }
 
   Future<void> _open(AppNotification notification) async {
     if (notification.isUnread) {
-      await context.read<ApiClient>().markNotificationRead(notification.id);
+      await context.read<UnreadInboxController>().markRead(notification.id);
+    } else {
+      await context.read<UnreadInboxController>().refresh();
     }
     await _reload();
+    if (!mounted) return;
+
+    final resourceType = notification.resourceType;
+    final resourceId = notification.resourceId;
+    if (resourceType == 'care_conversation' && resourceId != null) {
+      context.push('/chat/$resourceId');
+      return;
+    }
   }
 
   @override
@@ -135,7 +149,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             child: Icon(
                               item.severity == 'critical'
                                   ? Icons.warning_amber_rounded
-                                  : Icons.notifications_outlined,
+                                  : item.type == 'care_message'
+                                      ? Icons.chat_bubble_outline_rounded
+                                      : Icons.notifications_outlined,
                               color: tone,
                             ),
                           ),
@@ -351,14 +367,16 @@ class SosButton extends StatelessWidget {
 }
 
 class NotificationBellButton extends StatelessWidget {
-  const NotificationBellButton({super.key, required this.unread});
+  const NotificationBellButton({super.key, this.unread});
 
-  final int unread;
+  /// Optional override; defaults to shared inbox controller.
+  final int? unread;
 
   @override
   Widget build(BuildContext context) {
     final enabled = context.watch<AppPreferences>().notificationsEnabled;
-    final count = enabled ? unread : 0;
+    final inboxUnread = context.watch<UnreadInboxController>().unread;
+    final count = enabled ? (unread ?? inboxUnread) : 0;
     return IconButton(
       tooltip: 'Notifications',
       onPressed: () => context.push('/notifications'),

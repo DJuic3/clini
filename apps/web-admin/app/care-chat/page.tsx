@@ -1,0 +1,454 @@
+'use client';
+
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { apiFetchBlob, getStoredUser } from '@/lib/api';
+import {
+  listAdminCareConversations,
+  listAdminCareMessages,
+  sendAdminCareMessage,
+  type CareConversationAdmin,
+  type CareConversationDetail,
+  type CareMessageAdmin,
+} from '@/lib/care-chat';
+
+function formatWhen(value: string | null) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 16);
+  return date.toLocaleString();
+}
+
+function CareVoiceAudio({ messageId }: { messageId: number }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let objectUrl: string | null = null;
+    let cancelled = false;
+    (async () => {
+      try {
+        const blob = await apiFetchBlob(`/care/messages/${messageId}/media`);
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setSrc(objectUrl);
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Unable to load voice');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [messageId]);
+
+  if (error) return <span style={{ opacity: 0.85 }}>{error}</span>;
+  if (!src) return <span style={{ opacity: 0.85 }}>Loading voice note…</span>;
+  return (
+    <audio controls preload="metadata" src={src} style={{ width: '100%', maxWidth: 280 }} />
+  );
+}
+
+export default function CareChatAdminPage() {
+  const user = getStoredUser();
+  const canManage = Boolean(user?.permissions.includes('user:manage'));
+
+  const [conversations, setConversations] = useState<CareConversationAdmin[]>(
+    [],
+  );
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [detail, setDetail] = useState<CareConversationDetail | null>(null);
+  const [messages, setMessages] = useState<CareMessageAdmin[]>([]);
+  const [query, setQuery] = useState('');
+  const [draft, setDraft] = useState('');
+  const [loadingList, setLoadingList] = useState(true);
+  const [loadingThread, setLoadingThread] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState('');
+  const [sendError, setSendError] = useState('');
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+
+  const selected = useMemo(
+    () => conversations.find((row) => row.id === selectedId) || null,
+    [conversations, selectedId],
+  );
+
+  async function loadList(search = query) {
+    setLoadingList(true);
+    try {
+      setConversations(await listAdminCareConversations(search));
+      setError('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load chats');
+    } finally {
+      setLoadingList(false);
+    }
+  }
+
+  async function loadThread(conversationId: number) {
+    setLoadingThread(true);
+    setSendError('');
+    try {
+      const data = await listAdminCareMessages(conversationId);
+      setDetail(data.conversation);
+      setMessages(data.messages);
+      setError('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load messages');
+    } finally {
+      setLoadingThread(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!canManage) return;
+    loadList();
+  }, [canManage]);
+
+  useEffect(() => {
+    if (selectedId == null) {
+      setDetail(null);
+      setMessages([]);
+      return;
+    }
+    loadThread(selectedId);
+  }, [selectedId]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, selectedId]);
+
+  async function onSend(event: FormEvent) {
+    event.preventDefault();
+    if (!selectedId || !draft.trim()) return;
+    setSending(true);
+    setSendError('');
+    try {
+      await sendAdminCareMessage(selectedId, draft.trim());
+      setDraft('');
+      await loadThread(selectedId);
+      await loadList();
+    } catch (err) {
+      setSendError(err instanceof Error ? err.message : 'Failed to send reply');
+    } finally {
+      setSending(false);
+    }
+  }
+
+  if (!canManage) {
+    return (
+      <div className="card" style={{ padding: 18 }}>
+        <h2 style={{ marginTop: 0 }}>Care chat</h2>
+        <p className="muted">
+          You need user-management rights to view caregiver–mother conversations.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid" style={{ gap: 16 }}>
+      <div className="card" style={{ padding: 18 }}>
+        <h2 style={{ margin: '0 0 6px', fontSize: '1.25rem' }}>Care chat</h2>
+        <p className="muted" style={{ margin: 0, fontSize: '0.875rem' }}>
+          Review caregiver–mother conversations and reply as clinic staff. Your
+          messages appear under your admin name for both participants.
+        </p>
+        <div className="metrics-row" style={{ marginTop: 14 }}>
+          <span>
+            <strong>{loadingList ? '—' : conversations.length}</strong>{' '}
+            conversations
+          </span>
+        </div>
+      </div>
+
+      {error ? <p className="error">{error}</p> : null}
+
+      <div
+        className="card"
+        style={{
+          padding: 0,
+          overflow: 'hidden',
+          minHeight: 560,
+          display: 'grid',
+          gridTemplateColumns: 'minmax(260px, 340px) 1fr',
+        }}
+      >
+        <div
+          style={{
+            borderRight: '1px solid var(--border)',
+            display: 'flex',
+            flexDirection: 'column',
+            minHeight: 560,
+          }}
+        >
+          <div style={{ padding: 12, borderBottom: '1px solid var(--border)' }}>
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                loadList();
+              }}
+              style={{ display: 'flex', gap: 8 }}
+            >
+              <input
+                className="input"
+                style={{ fontSize: '0.875rem', padding: '8px 10px' }}
+                placeholder="Search mother or caregiver…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <button
+                className="btn secondary"
+                type="submit"
+                style={{ fontSize: '0.8125rem', padding: '8px 12px' }}
+              >
+                Search
+              </button>
+            </form>
+          </div>
+          <div style={{ overflow: 'auto', flex: 1 }}>
+            {loadingList ? (
+              <p className="muted" style={{ padding: 16 }}>
+                Loading…
+              </p>
+            ) : null}
+            {!loadingList && conversations.length === 0 ? (
+              <p className="muted" style={{ padding: 16 }}>
+                No care conversations yet.
+              </p>
+            ) : null}
+            {conversations.map((row) => {
+              const active = row.id === selectedId;
+              return (
+                <button
+                  key={row.id}
+                  type="button"
+                  onClick={() => setSelectedId(row.id)}
+                  style={{
+                    display: 'block',
+                    width: '100%',
+                    textAlign: 'left',
+                    border: 'none',
+                    borderBottom: '1px solid var(--border)',
+                    background: active ? '#e8f2ef' : 'transparent',
+                    padding: '12px 14px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ fontWeight: 700, color: 'var(--ink)' }}>
+                    {row.motherName}
+                  </div>
+                  <div className="muted" style={{ fontSize: '0.8125rem' }}>
+                    with {row.caregiverName}
+                  </div>
+                  <div
+                    className="muted"
+                    style={{
+                      fontSize: '0.78rem',
+                      marginTop: 6,
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                    }}
+                  >
+                    {row.lastBody || 'No messages yet'}
+                  </div>
+                  <div
+                    className="muted"
+                    style={{ fontSize: '0.75rem', marginTop: 6 }}
+                  >
+                    {formatWhen(row.lastMessageAt)} · {row.messageCount} msgs
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            minHeight: 560,
+            background: '#f7fbf9',
+          }}
+        >
+          {!selected ? (
+            <div
+              style={{
+                flex: 1,
+                display: 'grid',
+                placeItems: 'center',
+                padding: 24,
+              }}
+            >
+              <p className="muted" style={{ margin: 0 }}>
+                Select a conversation to read messages and reply as clinic staff.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div
+                style={{
+                  padding: '14px 16px',
+                  borderBottom: '1px solid var(--border)',
+                  background: '#fff',
+                }}
+              >
+                <strong>
+                  {detail?.motherName || selected.motherName} ↔{' '}
+                  {detail?.caregiverName || selected.caregiverName}
+                </strong>
+                <div className="muted" style={{ fontSize: '0.8125rem' }}>
+                  {selected.facilityName || 'No facility'} · Mother:{' '}
+                  {selected.motherPhone || selected.motherEmail || '—'} ·
+                  Caregiver:{' '}
+                  {selected.caregiverPhone || selected.caregiverEmail || '—'}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  flex: 1,
+                  overflow: 'auto',
+                  padding: 16,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                }}
+              >
+                {loadingThread ? (
+                  <p className="muted">Loading messages…</p>
+                ) : null}
+                {!loadingThread && messages.length === 0 ? (
+                  <p className="muted">No messages in this conversation yet.</p>
+                ) : null}
+                {messages.map((message) => {
+                  const fromMother =
+                    detail != null &&
+                    message.senderUserId === detail.motherUserId;
+                  const fromCaregiver =
+                    detail != null &&
+                    message.senderUserId === detail.caregiverUserId;
+                  const fromClinic = !fromMother && !fromCaregiver;
+                  const align = fromMother
+                    ? 'flex-end'
+                    : fromClinic
+                      ? 'center'
+                      : 'flex-start';
+                  const background = fromMother
+                    ? '#0f766e'
+                    : fromClinic
+                      ? '#1e3a5f'
+                      : '#fff';
+                  const color =
+                    fromMother || fromClinic ? '#fff' : 'var(--ink)';
+                  return (
+                    <div
+                      key={message.id}
+                      style={{
+                        alignSelf: align,
+                        maxWidth: fromClinic ? '88%' : '78%',
+                      }}
+                    >
+                      <div
+                        style={{
+                          background,
+                          color,
+                          border:
+                            fromMother || fromClinic
+                              ? 'none'
+                              : '1px solid var(--border)',
+                          borderRadius: 14,
+                          padding: '10px 12px',
+                          boxShadow: '0 4px 14px rgba(20,53,43,0.06)',
+                        }}
+                      >
+                        <div
+                          style={{
+                            fontSize: '0.75rem',
+                            opacity: 0.85,
+                            marginBottom: 4,
+                            fontWeight: 700,
+                          }}
+                        >
+                          {fromClinic
+                            ? `Clinic · ${message.senderName}`
+                            : message.senderName}
+                          {message.onBehalfOfMother
+                            ? ` · sent by clinic (${message.sentByName || 'staff'})`
+                            : ''}
+                        </div>
+                        <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.4 }}>
+                          {message.messageType === 'voice' && message.hasMedia ? (
+                            <CareVoiceAudio messageId={message.id} />
+                          ) : (
+                            message.body
+                          )}
+                        </div>
+                      </div>
+                      <div
+                        className="muted"
+                        style={{
+                          fontSize: '0.72rem',
+                          marginTop: 4,
+                          textAlign: fromMother
+                            ? 'right'
+                            : fromClinic
+                              ? 'center'
+                              : 'left',
+                        }}
+                      >
+                        {formatWhen(message.createdAt)}
+                      </div>
+                    </div>
+                  );
+                })}
+                <div ref={bottomRef} />
+              </div>
+
+              <form
+                onSubmit={onSend}
+                style={{
+                  borderTop: '1px solid var(--border)',
+                  background: '#fff',
+                  padding: 14,
+                }}
+              >
+                <p className="muted" style={{ margin: '0 0 8px', fontSize: '0.8rem' }}>
+                  Replies are sent as{' '}
+                  <strong style={{ color: 'var(--ink)' }}>
+                    {user?.fullName || 'clinic staff'}
+                  </strong>
+                  . Mother and caregiver both see them as clinic messages.
+                </p>
+                {sendError ? <p className="error">{sendError}</p> : null}
+                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+                  <textarea
+                    className="input"
+                    rows={3}
+                    style={{ flex: 1, resize: 'vertical' }}
+                    placeholder="Type a clinic reply…"
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    disabled={sending}
+                  />
+                  <button
+                    className="btn"
+                    type="submit"
+                    disabled={sending || !draft.trim()}
+                    style={{ fontSize: '0.875rem' }}
+                  >
+                    {sending ? 'Sending…' : 'Send as clinic'}
+                  </button>
+                </div>
+              </form>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

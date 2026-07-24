@@ -54,35 +54,7 @@ export async function usersAreLinked(motherUserId: number, caregiverUserId: numb
   return rows.length > 0;
 }
 
-export async function listConversationsForUser(userId: number, isMother: boolean) {
-  if (isMother) {
-    return query<
-      Array<{
-        id: number;
-        mother_user_id: number;
-        caregiver_user_id: number;
-        partner_name: string;
-        partner_phone: string | null;
-        last_message_at: Date | null;
-        last_body: string | null;
-      }>
-    >(
-      `SELECT c.id, c.mother_user_id, c.caregiver_user_id,
-              u.full_name AS partner_name, u.phone AS partner_phone,
-              c.last_message_at,
-              (
-                SELECT m.body FROM care_messages m
-                WHERE m.conversation_id = c.id
-                ORDER BY m.id DESC LIMIT 1
-              ) AS last_body
-       FROM care_conversations c
-       JOIN users u ON u.id = c.caregiver_user_id
-       WHERE c.mother_user_id = :userId
-       ORDER BY COALESCE(c.last_message_at, c.created_at) DESC`,
-      { userId },
-    );
-  }
-
+export async function listConversationsForUser(userId: number) {
   return query<
     Array<{
       id: number;
@@ -95,7 +67,14 @@ export async function listConversationsForUser(userId: number, isMother: boolean
     }>
   >(
     `SELECT c.id, c.mother_user_id, c.caregiver_user_id,
-            u.full_name AS partner_name, u.phone AS partner_phone,
+            CASE
+              WHEN c.mother_user_id = :userId THEN caregiver.full_name
+              ELSE mother.full_name
+            END AS partner_name,
+            CASE
+              WHEN c.mother_user_id = :userId THEN caregiver.phone
+              ELSE mother.phone
+            END AS partner_phone,
             c.last_message_at,
             (
               SELECT m.body FROM care_messages m
@@ -103,8 +82,10 @@ export async function listConversationsForUser(userId: number, isMother: boolean
               ORDER BY m.id DESC LIMIT 1
             ) AS last_body
      FROM care_conversations c
-     JOIN users u ON u.id = c.mother_user_id
-     WHERE c.caregiver_user_id = :userId
+     JOIN users mother ON mother.id = c.mother_user_id
+     JOIN users caregiver ON caregiver.id = c.caregiver_user_id
+     WHERE c.mother_user_id = :userId
+        OR c.caregiver_user_id = :userId
      ORDER BY COALESCE(c.last_message_at, c.created_at) DESC`,
     { userId },
   );
@@ -131,16 +112,81 @@ export async function getOrCreateConversation(
   return result.insertId;
 }
 
+export async function listAllConversations(options?: {
+  q?: string;
+  facilityId?: number | null;
+}) {
+  const q = options?.q?.trim() || '';
+  const facilityId = options?.facilityId ?? null;
+
+  return query<
+    Array<{
+      id: number;
+      mother_user_id: number;
+      caregiver_user_id: number;
+      mother_name: string;
+      mother_phone: string | null;
+      mother_email: string | null;
+      caregiver_name: string;
+      caregiver_phone: string | null;
+      caregiver_email: string | null;
+      facility_id: number | null;
+      facility_name: string | null;
+      last_message_at: Date | null;
+      last_body: string | null;
+      message_count: number;
+    }>
+  >(
+    `SELECT c.id, c.mother_user_id, c.caregiver_user_id,
+            m.full_name AS mother_name, m.phone AS mother_phone, m.email AS mother_email,
+            g.full_name AS caregiver_name, g.phone AS caregiver_phone, g.email AS caregiver_email,
+            m.facility_id AS facility_id, f.name AS facility_name,
+            c.last_message_at,
+            (
+              SELECT msg.body FROM care_messages msg
+              WHERE msg.conversation_id = c.id
+              ORDER BY msg.id DESC LIMIT 1
+            ) AS last_body,
+            (
+              SELECT COUNT(*) FROM care_messages msg
+              WHERE msg.conversation_id = c.id
+            ) AS message_count
+     FROM care_conversations c
+     JOIN users m ON m.id = c.mother_user_id
+     JOIN users g ON g.id = c.caregiver_user_id
+     LEFT JOIN facilities f ON f.id = m.facility_id
+     WHERE (:facilityId IS NULL OR m.facility_id = :facilityId OR g.facility_id = :facilityId)
+       AND (
+         :q = ''
+         OR m.full_name LIKE CONCAT('%', :q, '%')
+         OR g.full_name LIKE CONCAT('%', :q, '%')
+         OR m.phone LIKE CONCAT('%', :q, '%')
+         OR g.phone LIKE CONCAT('%', :q, '%')
+         OR m.email LIKE CONCAT('%', :q, '%')
+         OR g.email LIKE CONCAT('%', :q, '%')
+       )
+     ORDER BY COALESCE(c.last_message_at, c.created_at) DESC`,
+    { q, facilityId },
+  );
+}
+
 export async function getConversationById(conversationId: number) {
   const rows = await query<
     Array<{
       id: number;
       mother_user_id: number;
       caregiver_user_id: number;
+      mother_name: string;
+      caregiver_name: string;
     }>
   >(
-    `SELECT id, mother_user_id, caregiver_user_id
-     FROM care_conversations WHERE id = :conversationId LIMIT 1`,
+    `SELECT c.id, c.mother_user_id, c.caregiver_user_id,
+            m.full_name AS mother_name, g.full_name AS caregiver_name
+     FROM care_conversations c
+     JOIN users m ON m.id = c.mother_user_id
+     JOIN users g ON g.id = c.caregiver_user_id
+     WHERE c.id = :conversationId
+     LIMIT 1`,
     { conversationId },
   );
   return rows[0] || null;
@@ -153,31 +199,84 @@ export async function listMessages(conversationId: number, afterId?: number) {
       conversation_id: number;
       sender_user_id: number;
       sender_name: string;
+      sent_by_user_id: number | null;
+      sent_by_name: string | null;
       body: string;
+      message_type: 'text' | 'voice';
+      media_path: string | null;
+      media_mime: string | null;
+      duration_ms: number | null;
       created_at: Date;
     }>
   >(
     `SELECT m.id, m.conversation_id, m.sender_user_id, u.full_name AS sender_name,
-            m.body, m.created_at
+            m.sent_by_user_id, sb.full_name AS sent_by_name,
+            m.body, m.message_type, m.media_path, m.media_mime, m.duration_ms,
+            m.created_at
      FROM care_messages m
      JOIN users u ON u.id = m.sender_user_id
+     LEFT JOIN users sb ON sb.id = m.sent_by_user_id
      WHERE m.conversation_id = :conversationId
        AND (:afterId IS NULL OR m.id > :afterId)
      ORDER BY m.id ASC
-     LIMIT 200`,
+     LIMIT 500`,
     { conversationId, afterId: afterId ?? null },
   );
+}
+
+export async function getMessageById(messageId: number) {
+  const rows = await query<
+    Array<{
+      id: number;
+      conversation_id: number;
+      sender_user_id: number;
+      body: string;
+      message_type: 'text' | 'voice';
+      media_path: string | null;
+      media_mime: string | null;
+      duration_ms: number | null;
+      mother_user_id: number;
+      caregiver_user_id: number;
+    }>
+  >(
+    `SELECT m.id, m.conversation_id, m.sender_user_id, m.body, m.message_type,
+            m.media_path, m.media_mime, m.duration_ms,
+            c.mother_user_id, c.caregiver_user_id
+     FROM care_messages m
+     JOIN care_conversations c ON c.id = m.conversation_id
+     WHERE m.id = :messageId
+     LIMIT 1`,
+    { messageId },
+  );
+  return rows[0] || null;
 }
 
 export async function sendMessage(input: {
   conversationId: number;
   senderUserId: number;
   body: string;
+  sentByUserId?: number | null;
+  messageType?: 'text' | 'voice';
+  mediaPath?: string | null;
+  mediaMime?: string | null;
+  durationMs?: number | null;
 }) {
   const [result] = await pool.query<ResultSetHeader>(
-    `INSERT INTO care_messages (conversation_id, sender_user_id, body)
-     VALUES (?, ?, ?)`,
-    [input.conversationId, input.senderUserId, input.body],
+    `INSERT INTO care_messages (
+       conversation_id, sender_user_id, sent_by_user_id, body,
+       message_type, media_path, media_mime, duration_ms
+     )
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      input.conversationId,
+      input.senderUserId,
+      input.sentByUserId ?? null,
+      input.body,
+      input.messageType ?? 'text',
+      input.mediaPath ?? null,
+      input.mediaMime ?? null,
+      input.durationMs ?? null,
+    ],
   );
 
   await pool.query(

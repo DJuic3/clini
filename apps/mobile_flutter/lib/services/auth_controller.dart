@@ -5,35 +5,93 @@ import '../models/models.dart';
 import 'api_client.dart';
 
 class AuthController extends ChangeNotifier {
-  AuthController(this._api, this._session);
+  AuthController(this._api, this._session) {
+    _api.onUnauthorized = _handleUnauthorized;
+  }
 
   final ApiClient _api;
   final SessionStore _session;
 
   AuthUser? user;
   bool bootstrapping = true;
+  bool switchingServer = false;
   String? error;
 
   bool get isAuthenticated => user != null;
+
+  Future<void> _handleUnauthorized() async {
+    await _session.clear();
+    user = null;
+    error =
+        'Session for this server expired. Sign in again (each server keeps its own login).';
+    notifyListeners();
+  }
 
   Future<void> bootstrap() async {
     bootstrapping = true;
     error = null;
     notifyListeners();
     try {
-      final stored = await _session.getUser();
-      if (stored == null) {
-        user = null;
-      } else {
-        try {
-          user = await _api.me();
-      // Token refresh handled inside ApiClient.me()
-        } catch (_) {
-          user = stored;
-        }
-      }
+      await _session.migrateLegacySessionIfNeeded();
+      await _loadSessionForCurrentServer();
     } finally {
       bootstrapping = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _loadSessionForCurrentServer() async {
+    final stored = await _session.getUser();
+    if (stored == null) {
+      user = null;
+      return;
+    }
+
+    try {
+      user = await _api.me();
+      error = null;
+    } on AuthException catch (err) {
+      await _session.clear();
+      user = null;
+      error = err.message;
+    } on ApiException catch (err) {
+      final message = err.message.toLowerCase();
+      if (message.contains('token') ||
+          message.contains('unauthorized') ||
+          message.contains('sign in')) {
+        await _session.clear();
+        user = null;
+        error = err.message;
+      } else {
+        // Network blip: keep cached profile for this server.
+        user = stored;
+      }
+    } catch (_) {
+      user = stored;
+    }
+  }
+
+  /// Switch API server. Restores that server's saved session if present.
+  Future<bool> switchServer(String serverId) async {
+    if (AppConfig.apiBaseUrlOverride.isNotEmpty) return false;
+    if (serverId == AppConfig.selectedServerId && !switchingServer) {
+      return isAuthenticated;
+    }
+
+    switchingServer = true;
+    error = null;
+    notifyListeners();
+    try {
+      await AppConfig.switchServer(serverId);
+      await _loadSessionForCurrentServer();
+      notifyListeners();
+      return isAuthenticated;
+    } catch (err) {
+      error = 'Could not switch server: $err';
+      notifyListeners();
+      return false;
+    } finally {
+      switchingServer = false;
       notifyListeners();
     }
   }
@@ -46,6 +104,10 @@ class AuthController extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
+      // Re-resolve in case local API just came online.
+      AppConfig.resetResolvedApiBaseUrl();
+      await AppConfig.resolveApiBaseUrl();
+
       final result = await _api.login(
         identifier: identifier.trim(),
         pin: pin?.trim(),
@@ -61,8 +123,7 @@ class AuthController extends ChangeNotifier {
       return false;
     } catch (_) {
       error =
-          'Unable to reach the API at ${AppConfig.apiBaseUrl}. '
-          'Check that the server is online and port ${AppConfig.serverPort} is reachable.';
+          'Unable to reach ${AppConfig.selectedServer.label} at ${AppConfig.apiBaseUrl}.';
       notifyListeners();
       return false;
     }
@@ -71,6 +132,7 @@ class AuthController extends ChangeNotifier {
   Future<void> logout() async {
     await _session.clear();
     user = null;
+    error = null;
     notifyListeners();
   }
 
@@ -88,6 +150,10 @@ class AuthController extends ChangeNotifier {
         email: email,
         languagePref: languagePref,
       );
+      final token = await _session.getToken();
+      if (token != null && user != null) {
+        await _session.saveSession(token, user!);
+      }
       notifyListeners();
       return true;
     } on ApiException catch (err) {

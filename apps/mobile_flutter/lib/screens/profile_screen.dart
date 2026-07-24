@@ -8,6 +8,7 @@ import '../services/app_preferences.dart';
 import '../services/auth_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_logo.dart';
+import '../widgets/server_picker.dart';
 import 'shell_screen.dart';
 
 const _languageOptions = <({String code, String label})>[
@@ -189,6 +190,20 @@ class ProfileScreen extends StatelessWidget {
                   subtitle: 'Log symptoms and assess risk',
                   onTap: () => context.push('/care/sickness'),
                 ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          _SettingsSection(
+            title: 'Connection',
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                child: ServerPicker(
+                  onChanged: (_) async {
+                    // Session for the other server is restored automatically.
+                  },
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 14),

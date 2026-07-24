@@ -135,6 +135,20 @@ export async function apiFetch<T>(
   return data as T;
 }
 
+export async function apiFetchBlob(path: string): Promise<Blob> {
+  const token = getToken();
+  const headers: HeadersInit = {};
+  if (token) {
+    (headers as Record<string, string>).Authorization = `Bearer ${token}`;
+  }
+  const res = await fetch(`${API_URL}${path}`, { headers });
+  if (!res.ok) {
+    if (res.status === 401) clearSession();
+    throw new Error('Unable to load media');
+  }
+  return res.blob();
+}
+
 export async function login(
   identifier: string,
   password: string,

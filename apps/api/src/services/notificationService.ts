@@ -75,6 +75,16 @@ export async function listNotifications(
     { userId },
   ).catch(() => []);
 
+  const dismissals = await query<{ source_key: string; dismissed_at: string }[]>(
+    `SELECT source_key, dismissed_at
+     FROM notification_dismissals
+     WHERE user_id = :userId`,
+    { userId },
+  ).catch(() => []);
+  const dismissedAtByKey = new Map(
+    dismissals.map((row) => [String(row.source_key), String(row.dismissed_at)]),
+  );
+
   let referralAlerts: Record<string, unknown>[] = [];
   let profileAlerts: Record<string, unknown>[] = [];
   let immunizationAlerts: Record<string, unknown>[] = [];
@@ -329,6 +339,13 @@ export async function listNotifications(
   }
 
   return [...stored, ...referralAlerts, ...profileAlerts, ...immunizationAlerts]
+    .map((notification) => {
+      if (notification.source === 'stored') return notification;
+      const key = String(notification.id);
+      const dismissedAt = dismissedAtByKey.get(key);
+      if (!dismissedAt) return notification;
+      return { ...notification, readAt: dismissedAt };
+    })
     .filter((notification) => {
       if (filters.status === 'read' && !notification.readAt) return false;
       if (filters.status === 'unread' && notification.readAt) return false;
@@ -352,20 +369,59 @@ export async function listNotifications(
     .slice(0, 100);
 }
 
-export async function markNotificationRead(id: number, userId: number) {
-  const [result] = await pool.query(
-    `UPDATE notifications SET read_at = NOW()
-     WHERE id = ? AND user_id = ?`,
-    [id, userId],
+export async function markNotificationRead(id: string | number, userId: number) {
+  const key = String(id);
+  const numeric = Number(key);
+  if (Number.isFinite(numeric) && numeric > 0 && /^\d+$/.test(key)) {
+    const [result] = await pool.query(
+      `UPDATE notifications SET read_at = NOW()
+       WHERE id = ? AND user_id = ?`,
+      [numeric, userId],
+    );
+    return Number((result as { affectedRows?: number }).affectedRows || 0) > 0;
+  }
+
+  await pool.query(
+    `INSERT INTO notification_dismissals (user_id, source_key, dismissed_at)
+     VALUES (?, ?, NOW())
+     ON DUPLICATE KEY UPDATE dismissed_at = VALUES(dismissed_at)`,
+    [userId, key],
   );
-  return Number((result as { affectedRows?: number }).affectedRows || 0) > 0;
+  return true;
 }
 
-export async function markAllNotificationsRead(userId: number) {
+export async function markAllNotificationsRead(user: NotificationUser) {
+  const unread = await listNotifications(user, { status: 'unread' });
+
   const [result] = await pool.query(
     `UPDATE notifications SET read_at = COALESCE(read_at, NOW())
      WHERE user_id = ? AND read_at IS NULL`,
-    [userId],
+    [user.id],
+  );
+
+  for (const notification of unread) {
+    const id = String(notification.id ?? '');
+    if (!/^\d+$/.test(id)) {
+      await markNotificationRead(id, user.id);
+    }
+  }
+
+  return Number((result as { affectedRows?: number }).affectedRows || 0);
+}
+
+export async function markNotificationsForResource(
+  userId: number,
+  resourceType: string,
+  resourceId: number,
+) {
+  const [result] = await pool.query(
+    `UPDATE notifications
+     SET read_at = COALESCE(read_at, NOW())
+     WHERE user_id = ?
+       AND resource_type = ?
+       AND resource_id = ?
+       AND read_at IS NULL`,
+    [userId, resourceType, resourceId],
   );
   return Number((result as { affectedRows?: number }).affectedRows || 0);
 }

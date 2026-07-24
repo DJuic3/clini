@@ -38,3 +38,4 @@ data/pilot/*.meta.json
 .idea/
 .vscode/
 *.sqlite
+apps/api/uploads/

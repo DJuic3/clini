@@ -359,6 +359,9 @@ class CareMessage {
     required this.body,
     required this.createdAt,
     required this.mine,
+    this.messageType = 'text',
+    this.durationMs,
+    this.hasMedia = false,
   });
 
   final int id;
@@ -366,6 +369,11 @@ class CareMessage {
   final String body;
   final String? createdAt;
   final bool mine;
+  final String messageType;
+  final int? durationMs;
+  final bool hasMedia;
+
+  bool get isVoice => messageType == 'voice' && hasMedia;
 
   factory CareMessage.fromJson(Map<String, dynamic> json) {
     return CareMessage(
@@ -374,6 +382,9 @@ class CareMessage {
       body: json['body'] as String? ?? '',
       createdAt: json['createdAt']?.toString(),
       mine: json['mine'] as bool? ?? false,
+      messageType: json['messageType'] as String? ?? 'text',
+      durationMs: (json['durationMs'] as num?)?.toInt(),
+      hasMedia: json['hasMedia'] as bool? ?? false,
     );
   }
 }
@@ -387,6 +398,8 @@ class AppNotification {
     required this.severity,
     required this.readAt,
     required this.createdAt,
+    this.resourceType,
+    this.resourceId,
   });
 
   final String id;
@@ -396,6 +409,8 @@ class AppNotification {
   final String severity;
   final String? readAt;
   final String? createdAt;
+  final String? resourceType;
+  final int? resourceId;
 
   bool get isUnread => readAt == null || readAt!.isEmpty;
 
@@ -408,6 +423,10 @@ class AppNotification {
       severity: json['severity']?.toString() ?? 'info',
       readAt: json['readAt']?.toString(),
       createdAt: json['createdAt']?.toString(),
+      resourceType: json['resourceType']?.toString(),
+      resourceId: json['resourceId'] == null
+          ? null
+          : (json['resourceId'] as num?)?.toInt(),
     );
   }
 }

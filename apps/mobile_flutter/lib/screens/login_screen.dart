@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../config/app_config.dart';
 import '../services/auth_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_logo.dart';
+import '../widgets/server_picker.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -133,6 +135,16 @@ class _LoginScreenState extends State<LoginScreen>
                       height: 1.45,
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  Text(
+                    '${AppConfig.selectedServer.label}: ${AppConfig.apiBaseUrl}',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.7),
+                      fontSize: 11,
+                      height: 1.35,
+                    ),
+                  ),
                   const SizedBox(height: 28),
                   Container(
                     padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
@@ -153,6 +165,8 @@ class _LoginScreenState extends State<LoginScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        const ServerPicker(compact: true),
+                        const SizedBox(height: 18),
                         Row(
                           children: [
                             const BrandLogo(
@@ -268,7 +282,6 @@ class _LoginScreenState extends State<LoginScreen>
                     ),
                   ),
                   const SizedBox(height: 20),
-
                 ],
               ),
             ),

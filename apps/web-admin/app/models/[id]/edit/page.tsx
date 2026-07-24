@@ -99,9 +99,10 @@ export default function EditModelPage() {
                   value={modelType}
                   onChange={(e) => setModelType(e.target.value as ModelType)}
                 >
-                  <option value="risk">Risk</option>
-                  <option value="nlp">NLP</option>
-                  <option value="embedding">Embedding</option>
+                  <option value="risk">Risk scoring</option>
+                  <option value="nlp">Symptom language</option>
+                  <option value="embedding">Guidance matching</option>
+                  <option value="outbreak">Outbreak early warning</option>
                 </select>
               </div>
               <div className="field">

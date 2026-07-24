@@ -64,3 +64,26 @@ export async function deleteCampaign(id: number) {
     method: 'DELETE',
   });
 }
+
+export async function getCampaign(id: number) {
+  const data = await apiFetch<{ campaign: Campaign }>(`/campaigns/${id}`);
+  return data.campaign;
+}
+
+/** Activate one campaign and set every other campaign inactive. */
+export async function activateOnlyCampaign(id: number, campaigns: Campaign[]) {
+  await updateCampaign(id, { isActive: true });
+  await Promise.all(
+    campaigns
+      .filter((campaign) => campaign.id !== id && campaign.isActive)
+      .map((campaign) => updateCampaign(campaign.id, { isActive: false })),
+  );
+}
+
+/** Swap sort order with another campaign. */
+export async function swapCampaignSortOrder(a: Campaign, b: Campaign) {
+  await Promise.all([
+    updateCampaign(a.id, { sortOrder: b.sortOrder }),
+    updateCampaign(b.id, { sortOrder: a.sortOrder }),
+  ]);
+}

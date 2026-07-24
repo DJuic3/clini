@@ -45,10 +45,10 @@ export default function NewModelPage() {
   return (
     <div className="grid" style={{ gap: 20 }}>
         <div className="card">
-          <h2 style={{ marginTop: 0 }}>Register model version</h2>
+          <h2 style={{ marginTop: 0 }}>Add model version</h2>
           <p className="muted">
-            Add a model version record, then view or edit it from its dedicated
-            page.
+            Record a new version of an AI helper. Mark it “In use now” only when
+            you want the app to start using it.
           </p>
           {error ? <p className="error">{error}</p> : null}
           <form onSubmit={submit} className="grid grid-4">
@@ -68,37 +68,40 @@ export default function NewModelPage() {
                 value={versionLabel}
                 onChange={(e) => setVersionLabel(e.target.value)}
                 required
+                placeholder="e.g. 1.2"
               />
             </div>
             <div className="field">
-              <label className="label">Type</label>
+              <label className="label">What it does</label>
               <select
                 className="input"
                 value={modelType}
                 onChange={(e) => setModelType(e.target.value as ModelType)}
               >
-                <option value="risk">Risk</option>
-                <option value="nlp">NLP</option>
-                <option value="embedding">Embedding</option>
+                <option value="risk">Risk scoring</option>
+                <option value="nlp">Symptom language</option>
+                <option value="embedding">Guidance matching</option>
+                <option value="outbreak">Outbreak early warning</option>
               </select>
             </div>
             <div className="field">
-              <label className="label">Active</label>
+              <label className="label">In use now?</label>
               <select
                 className="input"
                 value={isActive ? 'yes' : 'no'}
                 onChange={(e) => setIsActive(e.target.value === 'yes')}
               >
-                <option value="no">No</option>
-                <option value="yes">Yes</option>
+                <option value="no">No — keep for history</option>
+                <option value="yes">Yes — use in the app</option>
               </select>
             </div>
             <div className="field" style={{ gridColumn: 'span 2' }}>
-              <label className="label">Artifact path</label>
+              <label className="label">Saved file location (optional)</label>
               <input
                 className="input"
                 value={artifactPath}
                 onChange={(e) => setArtifactPath(e.target.value)}
+                placeholder="Where the model file is stored"
               />
             </div>
             <div className="field" style={{ gridColumn: 'span 2' }}>
@@ -107,11 +110,12 @@ export default function NewModelPage() {
                 className="input"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
+                placeholder="Anything staff should know about this version"
               />
             </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               <button className="btn" type="submit" disabled={saving}>
-                {saving ? 'Registering…' : 'Register model'}
+                {saving ? 'Saving…' : 'Save version'}
               </button>
               <Link className="btn secondary" href="/models">
                 Cancel
