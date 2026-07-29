@@ -698,12 +698,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
         _loading = true;
         _error = null;
       });
-      // Opening a thread marks related message notifications as read.
-      if (mounted) {
-        await context
-            .read<UnreadInboxController>()
-            .markCareConversationOpened(widget.conversationId);
-      }
     }
     try {
       final messages =
@@ -717,6 +711,14 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
         _messages = messages;
         _error = null;
       });
+      if (initial) {
+        // Best-effort; don't block opening the thread.
+        unawaited(
+          context
+              .read<UnreadInboxController>()
+              .markCareConversationOpened(widget.conversationId),
+        );
+      }
       if (shouldStick) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (_scroll.hasClients) {

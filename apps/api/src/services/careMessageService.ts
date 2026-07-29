@@ -192,65 +192,106 @@ export async function getConversationById(conversationId: number) {
   return rows[0] || null;
 }
 
+function isMissingColumnError(err: unknown, column: string) {
+  const message = err instanceof Error ? err.message : String(err);
+  return message.includes('Unknown column') && message.includes(column);
+}
+
 export async function listMessages(conversationId: number, afterId?: number) {
-  return query<
-    Array<{
-      id: number;
-      conversation_id: number;
-      sender_user_id: number;
-      sender_name: string;
-      sent_by_user_id: number | null;
-      sent_by_name: string | null;
-      body: string;
-      message_type: 'text' | 'voice' | 'image' | 'file';
-      media_path: string | null;
-      media_mime: string | null;
-      media_name: string | null;
-      duration_ms: number | null;
-      created_at: Date;
-    }>
-  >(
-    `SELECT m.id, m.conversation_id, m.sender_user_id, u.full_name AS sender_name,
-            m.sent_by_user_id, sb.full_name AS sent_by_name,
-            m.body, m.message_type, m.media_path, m.media_mime, m.media_name,
-            m.duration_ms, m.created_at
-     FROM care_messages m
-     JOIN users u ON u.id = m.sender_user_id
-     LEFT JOIN users sb ON sb.id = m.sent_by_user_id
-     WHERE m.conversation_id = :conversationId
-       AND (:afterId IS NULL OR m.id > :afterId)
-     ORDER BY m.id ASC
-     LIMIT 500`,
-    { conversationId, afterId: afterId ?? null },
-  );
+  type Row = {
+    id: number;
+    conversation_id: number;
+    sender_user_id: number;
+    sender_name: string;
+    sent_by_user_id: number | null;
+    sent_by_name: string | null;
+    body: string;
+    message_type: 'text' | 'voice' | 'image' | 'file';
+    media_path: string | null;
+    media_mime: string | null;
+    media_name: string | null;
+    duration_ms: number | null;
+    created_at: Date;
+  };
+
+  try {
+    return await query<Row[]>(
+      `SELECT m.id, m.conversation_id, m.sender_user_id, u.full_name AS sender_name,
+              m.sent_by_user_id, sb.full_name AS sent_by_name,
+              m.body, m.message_type, m.media_path, m.media_mime, m.media_name,
+              m.duration_ms, m.created_at
+       FROM care_messages m
+       JOIN users u ON u.id = m.sender_user_id
+       LEFT JOIN users sb ON sb.id = m.sent_by_user_id
+       WHERE m.conversation_id = :conversationId
+         AND (:afterId IS NULL OR m.id > :afterId)
+       ORDER BY m.id ASC
+       LIMIT 500`,
+      { conversationId, afterId: afterId ?? null },
+    );
+  } catch (err) {
+    // Older DBs before migration 030.
+    if (!isMissingColumnError(err, 'media_name')) throw err;
+    const rows = await query<Array<Omit<Row, 'media_name'>>>(
+      `SELECT m.id, m.conversation_id, m.sender_user_id, u.full_name AS sender_name,
+              m.sent_by_user_id, sb.full_name AS sent_by_name,
+              m.body, m.message_type, m.media_path, m.media_mime,
+              m.duration_ms, m.created_at
+       FROM care_messages m
+       JOIN users u ON u.id = m.sender_user_id
+       LEFT JOIN users sb ON sb.id = m.sent_by_user_id
+       WHERE m.conversation_id = :conversationId
+         AND (:afterId IS NULL OR m.id > :afterId)
+       ORDER BY m.id ASC
+       LIMIT 500`,
+      { conversationId, afterId: afterId ?? null },
+    );
+    return rows.map((row) => ({ ...row, media_name: null }));
+  }
 }
 
 export async function getMessageById(messageId: number) {
-  const rows = await query<
-    Array<{
-      id: number;
-      conversation_id: number;
-      sender_user_id: number;
-      body: string;
-      message_type: 'text' | 'voice' | 'image' | 'file';
-      media_path: string | null;
-      media_mime: string | null;
-      media_name: string | null;
-      duration_ms: number | null;
-      mother_user_id: number;
-      caregiver_user_id: number;
-    }>
-  >(
-    `SELECT m.id, m.conversation_id, m.sender_user_id, m.body, m.message_type,
-            m.media_path, m.media_mime, m.media_name, m.duration_ms,
-            c.mother_user_id, c.caregiver_user_id
-     FROM care_messages m
-     JOIN care_conversations c ON c.id = m.conversation_id
-     WHERE m.id = :messageId
-     LIMIT 1`,
-    { messageId },
-  );
-  return rows[0] || null;
+  type Row = {
+    id: number;
+    conversation_id: number;
+    sender_user_id: number;
+    body: string;
+    message_type: 'text' | 'voice' | 'image' | 'file';
+    media_path: string | null;
+    media_mime: string | null;
+    media_name: string | null;
+    duration_ms: number | null;
+    mother_user_id: number;
+    caregiver_user_id: number;
+  };
+
+  try {
+    const rows = await query<Row[]>(
+      `SELECT m.id, m.conversation_id, m.sender_user_id, m.body, m.message_type,
+              m.media_path, m.media_mime, m.media_name, m.duration_ms,
+              c.mother_user_id, c.caregiver_user_id
+       FROM care_messages m
+       JOIN care_conversations c ON c.id = m.conversation_id
+       WHERE m.id = :messageId
+       LIMIT 1`,
+      { messageId },
+    );
+    return rows[0] || null;
+  } catch (err) {
+    if (!isMissingColumnError(err, 'media_name')) throw err;
+    const rows = await query<Array<Omit<Row, 'media_name'>>>(
+      `SELECT m.id, m.conversation_id, m.sender_user_id, m.body, m.message_type,
+              m.media_path, m.media_mime, m.duration_ms,
+              c.mother_user_id, c.caregiver_user_id
+       FROM care_messages m
+       JOIN care_conversations c ON c.id = m.conversation_id
+       WHERE m.id = :messageId
+       LIMIT 1`,
+      { messageId },
+    );
+    const row = rows[0];
+    return row ? { ...row, media_name: null } : null;
+  }
 }
 
 export async function sendMessage(input: {
@@ -264,31 +305,57 @@ export async function sendMessage(input: {
   mediaName?: string | null;
   durationMs?: number | null;
 }) {
-  const [result] = await pool.query<ResultSetHeader>(
-    `INSERT INTO care_messages (
-       conversation_id, sender_user_id, sent_by_user_id, body,
-       message_type, media_path, media_mime, media_name, duration_ms
-     )
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      input.conversationId,
-      input.senderUserId,
-      input.sentByUserId ?? null,
-      input.body,
-      input.messageType ?? 'text',
-      input.mediaPath ?? null,
-      input.mediaMime ?? null,
-      input.mediaName ?? null,
-      input.durationMs ?? null,
-    ],
-  );
-
-  await pool.query(
-    `UPDATE care_conversations
-     SET last_message_at = CURRENT_TIMESTAMP
-     WHERE id = ?`,
-    [input.conversationId],
-  );
-
-  return result.insertId;
+  try {
+    const [result] = await pool.query<ResultSetHeader>(
+      `INSERT INTO care_messages (
+         conversation_id, sender_user_id, sent_by_user_id, body,
+         message_type, media_path, media_mime, media_name, duration_ms
+       )
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        input.conversationId,
+        input.senderUserId,
+        input.sentByUserId ?? null,
+        input.body,
+        input.messageType ?? 'text',
+        input.mediaPath ?? null,
+        input.mediaMime ?? null,
+        input.mediaName ?? null,
+        input.durationMs ?? null,
+      ],
+    );
+    await pool.query(
+      `UPDATE care_conversations
+       SET last_message_at = CURRENT_TIMESTAMP
+       WHERE id = ?`,
+      [input.conversationId],
+    );
+    return result.insertId;
+  } catch (err) {
+    if (!isMissingColumnError(err, 'media_name')) throw err;
+    const [result] = await pool.query<ResultSetHeader>(
+      `INSERT INTO care_messages (
+         conversation_id, sender_user_id, sent_by_user_id, body,
+         message_type, media_path, media_mime, duration_ms
+       )
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        input.conversationId,
+        input.senderUserId,
+        input.sentByUserId ?? null,
+        input.body,
+        input.messageType ?? 'text',
+        input.mediaPath ?? null,
+        input.mediaMime ?? null,
+        input.durationMs ?? null,
+      ],
+    );
+    await pool.query(
+      `UPDATE care_conversations
+       SET last_message_at = CURRENT_TIMESTAMP
+       WHERE id = ?`,
+      [input.conversationId],
+    );
+    return result.insertId;
+  }
 }
