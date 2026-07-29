@@ -57,7 +57,13 @@ function parseIdList(value: string | null | undefined) {
     .filter((id) => Number.isFinite(id) && id > 0);
 }
 
-function mapAdminUser(user: Awaited<ReturnType<typeof getUserForAdmin>>) {
+function mapAdminUser(
+  user:
+    | Awaited<ReturnType<typeof getUserForAdmin>>
+    | Awaited<ReturnType<typeof listUsers>>[number]
+    | null
+    | undefined,
+) {
   if (!user) return null;
   return {
     id: user.id,
@@ -75,8 +81,8 @@ function mapAdminUser(user: Awaited<ReturnType<typeof getUserForAdmin>>) {
     languagePref: user.language_pref,
     isActive: !!user.is_active,
     roles: user.roles ? user.roles.split(',') : [],
-    createdAt: 'created_at' in user ? user.created_at : undefined,
-    updatedAt: 'updated_at' in user ? user.updated_at : undefined,
+    createdAt: user.created_at,
+    updatedAt: user.updated_at,
   };
 }
 

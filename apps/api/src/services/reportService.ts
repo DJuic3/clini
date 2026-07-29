@@ -216,13 +216,16 @@ export async function getReportSummary(scope: ReportScope) {
     riskLevels.find((row) => row.label === 'critical')?.total ||
     0;
 
-  const dailyByKey = new Map(
+  const dailyByKey = new Map<
+    string,
+    { date: string; encounters: number; referrals: number; highRisk: number }
+  >(
     Array.from({ length: 14 }, (_, index) => {
       const date = new Date();
       date.setHours(0, 0, 0, 0);
       date.setDate(date.getDate() - (13 - index));
       const key = localDateKey(date);
-      return [key, { date: key, encounters: 0, referrals: 0, highRisk: 0 }] as const;
+      return [key, { date: key, encounters: 0, referrals: 0, highRisk: 0 }];
     }),
   );
 

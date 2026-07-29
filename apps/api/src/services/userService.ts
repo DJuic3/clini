@@ -136,11 +136,14 @@ export async function listUsers() {
       roles: string;
       caregiver_ward_ids: string | null;
       caregiver_ward_names: string | null;
+      created_at: Date;
+      updated_at: Date;
     }[]
   >(
     `SELECT u.id, u.full_name, u.phone, u.email, u.facility_id,
             f.name AS facility_name, u.ward_id, w.name AS ward_name,
             u.language_pref, u.is_active,
+            u.created_at, u.updated_at,
             GROUP_CONCAT(DISTINCT r.code) AS roles,
             (SELECT GROUP_CONCAT(cw.ward_id ORDER BY cw.ward_id)
                FROM caregiver_wards cw WHERE cw.user_id = u.id) AS caregiver_ward_ids,
