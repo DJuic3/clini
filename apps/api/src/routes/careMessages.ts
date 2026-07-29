@@ -323,57 +323,62 @@ router.post('/conversations', async (req, res) => {
 });
 
 router.get('/conversations/:id/messages', async (req, res) => {
-  const conversationId = Number(req.params.id);
-  const conversation = await getConversationById(conversationId);
-  if (!conversation) {
-    return res.status(404).json({ error: 'Conversation not found' });
+  try {
+    const conversationId = Number(req.params.id);
+    const conversation = await getConversationById(conversationId);
+    if (!conversation) {
+      return res.status(404).json({ error: 'Conversation not found' });
+    }
+
+    const allowed =
+      conversation.mother_user_id === req.user!.id ||
+      conversation.caregiver_user_id === req.user!.id ||
+      canManageUsers(req);
+    if (!allowed) {
+      return res.status(403).json({ error: 'Not allowed to view this conversation' });
+    }
+
+    const afterId = req.query.afterId ? Number(req.query.afterId) : undefined;
+    const messages = await listMessages(conversationId, afterId);
+
+    await markNotificationsForResource(
+      req.user!.id,
+      'care_conversation',
+      conversationId,
+    );
+
+    return res.json({
+      conversation: {
+        id: conversation.id,
+        motherUserId: conversation.mother_user_id,
+        caregiverUserId: conversation.caregiver_user_id,
+        motherName: conversation.mother_name,
+        caregiverName: conversation.caregiver_name,
+      },
+      messages: messages.map((m) => ({
+        id: m.id,
+        conversationId: m.conversation_id,
+        senderUserId: m.sender_user_id,
+        senderName: m.sender_name,
+        sentByUserId: m.sent_by_user_id,
+        sentByName: m.sent_by_name,
+        body: m.body,
+        messageType: m.message_type || 'text',
+        mediaMime: m.media_mime,
+        mediaName: m.media_name,
+        durationMs: m.duration_ms,
+        hasMedia: Boolean(m.media_path),
+        createdAt: m.created_at,
+        mine: m.sender_user_id === req.user!.id,
+        onBehalfOfMother:
+          m.sent_by_user_id != null &&
+          m.sender_user_id === conversation.mother_user_id,
+      })),
+    });
+  } catch (err) {
+    console.error('care messages list failed', err);
+    return res.status(500).json({ error: 'Failed to load messages' });
   }
-
-  const allowed =
-    conversation.mother_user_id === req.user!.id ||
-    conversation.caregiver_user_id === req.user!.id ||
-    canManageUsers(req);
-  if (!allowed) {
-    return res.status(403).json({ error: 'Not allowed to view this conversation' });
-  }
-
-  const afterId = req.query.afterId ? Number(req.query.afterId) : undefined;
-  const messages = await listMessages(conversationId, afterId);
-
-  await markNotificationsForResource(
-    req.user!.id,
-    'care_conversation',
-    conversationId,
-  );
-
-  return res.json({
-    conversation: {
-      id: conversation.id,
-      motherUserId: conversation.mother_user_id,
-      caregiverUserId: conversation.caregiver_user_id,
-      motherName: conversation.mother_name,
-      caregiverName: conversation.caregiver_name,
-    },
-    messages: messages.map((m) => ({
-      id: m.id,
-      conversationId: m.conversation_id,
-      senderUserId: m.sender_user_id,
-      senderName: m.sender_name,
-      sentByUserId: m.sent_by_user_id,
-      sentByName: m.sent_by_name,
-      body: m.body,
-      messageType: m.message_type || 'text',
-      mediaMime: m.media_mime,
-      mediaName: m.media_name,
-      durationMs: m.duration_ms,
-      hasMedia: Boolean(m.media_path),
-      createdAt: m.created_at,
-      mine: m.sender_user_id === req.user!.id,
-      onBehalfOfMother:
-        m.sent_by_user_id != null &&
-        m.sender_user_id === conversation.mother_user_id,
-    })),
-  });
 });
 
 router.post('/conversations/:id/messages', async (req, res) => {

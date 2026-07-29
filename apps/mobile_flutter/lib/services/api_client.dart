@@ -127,9 +127,21 @@ class ApiClient {
       };
       response = await future.timeout(const Duration(seconds: 15));
 
-      final decoded = response.body.isEmpty
-          ? <String, dynamic>{}
-          : jsonDecode(response.body) as Map<String, dynamic>;
+      Map<String, dynamic> decoded;
+      try {
+        decoded = response.body.isEmpty
+            ? <String, dynamic>{}
+            : jsonDecode(response.body) as Map<String, dynamic>;
+      } on FormatException {
+        final snippet = response.body.trim();
+        throw ApiException(
+          snippet.isEmpty
+              ? 'Server error (${response.statusCode}). Please try again.'
+              : snippet.length > 160
+                  ? 'Server error (${response.statusCode}).'
+                  : snippet,
+        );
+      }
 
       if (response.statusCode == 401) {
         await _session.clear();
