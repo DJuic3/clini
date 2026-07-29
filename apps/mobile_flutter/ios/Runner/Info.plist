@@ -32,7 +32,15 @@
 		<true/>
 	</dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>CliniVoice needs the microphone so you can send voice notes in care chat.</string>
+	<string>CliniVoice needs the microphone so you can speak to the assistant and send voice notes in care chat.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>CliniVoice uses speech recognition so the assistant can understand how you are feeling.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>CliniVoice needs access to save chat photos to your library.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>CliniVoice needs access to your photos so you can set a profile picture and save chat photos.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>CliniVoice needs the camera so you can take a profile picture.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

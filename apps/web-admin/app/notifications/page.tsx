@@ -3,12 +3,31 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import {
+  createAnnouncement,
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  type AnnouncementAudience,
 } from '@/lib/admin-suite';
+import { listFacilities, type Facility } from '@/lib/admin-resources';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
+
+type AnnounceForm = {
+  title: string;
+  message: string;
+  severity: 'info' | 'warning' | 'critical';
+  audience: AnnouncementAudience;
+  facilityId: string;
+};
+
+const emptyAnnounceForm = (): AnnounceForm => ({
+  title: '',
+  message: '',
+  severity: 'info',
+  audience: 'all',
+  facilityId: '',
+});
 
 function titleize(value: string) {
   return value.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
@@ -41,6 +60,13 @@ export default function NotificationsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const [showAnnounce, setShowAnnounce] = useState(false);
+  const [announceForm, setAnnounceForm] = useState<AnnounceForm>(emptyAnnounceForm);
+  const [announceError, setAnnounceError] = useState('');
+  const [announceSuccess, setAnnounceSuccess] = useState('');
+  const [announceSaving, setAnnounceSaving] = useState(false);
+  const [facilities, setFacilities] = useState<Facility[]>([]);
+
   function loadNotifications() {
     setLoading(true);
     listNotifications({ status, severity, type })
@@ -62,6 +88,12 @@ export default function NotificationsPage() {
   useEffect(() => {
     setPage(1);
   }, [status, severity, type, pageSize]);
+
+  useEffect(() => {
+    listFacilities()
+      .then(setFacilities)
+      .catch(() => setFacilities([]));
+  }, []);
 
   const types = useMemo(
     () =>
@@ -118,6 +150,56 @@ export default function NotificationsPage() {
     setType('all');
   }
 
+  function openAnnounce() {
+    setAnnounceForm(emptyAnnounceForm());
+    setAnnounceError('');
+    setAnnounceSuccess('');
+    setShowAnnounce(true);
+  }
+
+  async function submitAnnounce() {
+    const title = announceForm.title.trim();
+    if (title.length < 3) {
+      setAnnounceError('Title must be at least 3 characters.');
+      return;
+    }
+
+    setAnnounceSaving(true);
+    setAnnounceError('');
+    setAnnounceSuccess('');
+    try {
+      const facilityId = announceForm.facilityId
+        ? Number(announceForm.facilityId)
+        : null;
+      const result = await createAnnouncement({
+        title,
+        message: announceForm.message.trim() || null,
+        severity: announceForm.severity,
+        audience: announceForm.audience,
+        facilityId: Number.isFinite(facilityId) && facilityId! > 0 ? facilityId : null,
+      });
+      setAnnounceSuccess(
+        result.sent === 0
+          ? 'No matching recipients for that audience.'
+          : `Sent to ${result.sent} recipient${result.sent === 1 ? '' : 's'}.`,
+      );
+      loadNotifications();
+      if (result.sent > 0) {
+        setTimeout(() => {
+          setShowAnnounce(false);
+          setAnnounceForm(emptyAnnounceForm());
+          setAnnounceSuccess('');
+        }, 1200);
+      }
+    } catch (err) {
+      setAnnounceError(
+        err instanceof Error ? err.message : 'Failed to send announcement',
+      );
+    } finally {
+      setAnnounceSaving(false);
+    }
+  }
+
   return (
     <div className="grid" style={{ gap: 16 }}>
         <div className="card" style={{ padding: 18 }}>
@@ -133,17 +215,28 @@ export default function NotificationsPage() {
             <div>
               <h2 style={{ margin: '0 0 6px', fontSize: '1.25rem' }}>Notifications</h2>
               <p className="muted" style={{ margin: 0, fontSize: '0.875rem' }}>
-                Referrals, follow-ups, child profile tasks, and system alerts.
+                Referrals, follow-ups, child profile tasks, and announcements for mothers
+                and caregivers.
               </p>
             </div>
-            <button
-              className="btn secondary"
-              type="button"
-              onClick={markAllRead}
-              style={{ fontSize: '0.8125rem', padding: '8px 12px' }}
-            >
-              Mark all read
-            </button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                className="btn"
+                type="button"
+                onClick={openAnnounce}
+                style={{ fontSize: '0.8125rem', padding: '8px 12px' }}
+              >
+                Send announcement
+              </button>
+              <button
+                className="btn secondary"
+                type="button"
+                onClick={markAllRead}
+                style={{ fontSize: '0.8125rem', padding: '8px 12px' }}
+              >
+                Mark all read
+              </button>
+            </div>
           </div>
 
           <div className="metrics-row" style={{ marginTop: 16 }}>
@@ -403,6 +496,158 @@ export default function NotificationsPage() {
             </>
           ) : null}
         </div>
+
+      {showAnnounce ? (
+        <div className="modal-backdrop" role="presentation">
+          <div className="modal-panel" role="dialog" aria-modal="true">
+            <div className="modal-header">
+              <h3>Send announcement</h3>
+              <button
+                className="modal-close"
+                type="button"
+                onClick={() => setShowAnnounce(false)}
+                disabled={announceSaving}
+              >
+                ×
+              </button>
+            </div>
+            <p className="muted" style={{ margin: '0 0 12px', fontSize: '0.875rem' }}>
+              Choose who should receive this message. It is delivered to each matching
+              user&apos;s inbox.
+            </p>
+            {announceError ? <p className="error">{announceError}</p> : null}
+            {announceSuccess ? (
+              <p style={{ color: 'var(--success, #15803d)', fontSize: '0.875rem' }}>
+                {announceSuccess}
+              </p>
+            ) : null}
+            <form
+              className="grid grid-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void submitAnnounce();
+              }}
+            >
+              <div className="field" style={{ gridColumn: '1 / -1' }}>
+                <label className="label" htmlFor="announce-title">
+                  Title
+                </label>
+                <input
+                  id="announce-title"
+                  className="input"
+                  required
+                  maxLength={150}
+                  value={announceForm.title}
+                  onChange={(e) =>
+                    setAnnounceForm({ ...announceForm, title: e.target.value })
+                  }
+                />
+              </div>
+              <div className="field" style={{ gridColumn: '1 / -1' }}>
+                <label className="label" htmlFor="announce-message">
+                  Message
+                </label>
+                <textarea
+                  id="announce-message"
+                  className="input"
+                  rows={4}
+                  maxLength={4000}
+                  value={announceForm.message}
+                  onChange={(e) =>
+                    setAnnounceForm({ ...announceForm, message: e.target.value })
+                  }
+                />
+              </div>
+              <div className="field">
+                <label className="label" htmlFor="announce-audience">
+                  Audience
+                </label>
+                <select
+                  id="announce-audience"
+                  className="input"
+                  required
+                  value={announceForm.audience}
+                  onChange={(e) =>
+                    setAnnounceForm({
+                      ...announceForm,
+                      audience: e.target.value as AnnouncementAudience,
+                    })
+                  }
+                >
+                  <option value="all">All users</option>
+                  <option value="mother">Mothers</option>
+                  <option value="caregiver">Caregivers</option>
+                  <option value="staff">Staff</option>
+                </select>
+              </div>
+              <div className="field">
+                <label className="label" htmlFor="announce-facility">
+                  Facility (optional)
+                </label>
+                <select
+                  id="announce-facility"
+                  className="input"
+                  value={announceForm.facilityId}
+                  onChange={(e) =>
+                    setAnnounceForm({
+                      ...announceForm,
+                      facilityId: e.target.value,
+                    })
+                  }
+                >
+                  <option value="">All facilities</option>
+                  {facilities.map((facility) => (
+                    <option key={facility.id} value={String(facility.id)}>
+                      {facility.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field">
+                <label className="label" htmlFor="announce-severity">
+                  Severity
+                </label>
+                <select
+                  id="announce-severity"
+                  className="input"
+                  value={announceForm.severity}
+                  onChange={(e) =>
+                    setAnnounceForm({
+                      ...announceForm,
+                      severity: e.target.value as AnnounceForm['severity'],
+                    })
+                  }
+                >
+                  <option value="info">Info</option>
+                  <option value="warning">Warning</option>
+                  <option value="critical">Critical</option>
+                </select>
+              </div>
+              <div
+                style={{
+                  gridColumn: '1 / -1',
+                  display: 'flex',
+                  gap: 8,
+                  justifyContent: 'flex-end',
+                  marginTop: 8,
+                }}
+              >
+                <button
+                  className="btn secondary"
+                  type="button"
+                  onClick={() => setShowAnnounce(false)}
+                  disabled={announceSaving}
+                >
+                  Cancel
+                </button>
+                <button className="btn" type="submit" disabled={announceSaving}>
+                  {announceSaving ? 'Sending…' : 'Send announcement'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
       </div>
   );
 }

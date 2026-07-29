@@ -209,31 +209,33 @@ async function notifyCareMessage(input: {
 }
 
 router.get('/partners', async (req, res) => {
+  const mapPartner = (
+    p: Awaited<ReturnType<typeof listLinkedCaregiversForMother>>[number],
+    role: string,
+  ) => ({
+    id: p.id,
+    fullName: p.full_name,
+    phone: p.phone,
+    email: p.email,
+    relationship: p.relationship,
+    role,
+    facilityName: p.facility_name,
+    wardName: p.caregiver_ward_names || p.ward_name,
+    languagePref: p.language_pref,
+    isActive: Boolean(p.is_active),
+  });
+
   if (isMother(req)) {
     const partners = await listLinkedCaregiversForMother(req.user!.id);
     return res.json({
-      partners: partners.map((p) => ({
-        id: p.id,
-        fullName: p.full_name,
-        phone: p.phone,
-        email: p.email,
-        relationship: p.relationship,
-        role: 'caregiver',
-      })),
+      partners: partners.map((p) => mapPartner(p, 'caregiver')),
     });
   }
 
   if (isCaregiver(req) || canManageUsers(req)) {
     const partners = await listLinkedMothersForCaregiver(req.user!.id);
     return res.json({
-      partners: partners.map((p) => ({
-        id: p.id,
-        fullName: p.full_name,
-        phone: p.phone,
-        email: p.email,
-        relationship: p.relationship,
-        role: 'mother',
-      })),
+      partners: partners.map((p) => mapPartner(p, 'mother')),
     });
   }
 
@@ -347,13 +349,54 @@ router.get('/conversations/:id/messages', async (req, res) => {
       conversationId,
     );
 
+    const viewerIsMother = conversation.mother_user_id === req.user!.id;
+    const partnerWard = viewerIsMother
+      ? conversation.caregiver_ward_names || conversation.caregiver_ward_name
+      : conversation.mother_ward_name;
+
     return res.json({
       conversation: {
         id: conversation.id,
         motherUserId: conversation.mother_user_id,
         caregiverUserId: conversation.caregiver_user_id,
         motherName: conversation.mother_name,
+        motherPhone: conversation.mother_phone,
+        motherEmail: conversation.mother_email,
+        motherFacilityName: conversation.mother_facility_name,
+        motherWardName: conversation.mother_ward_name,
+        motherLanguagePref: conversation.mother_language_pref,
+        motherIsActive: Boolean(conversation.mother_is_active),
         caregiverName: conversation.caregiver_name,
+        caregiverPhone: conversation.caregiver_phone,
+        caregiverEmail: conversation.caregiver_email,
+        caregiverFacilityName: conversation.caregiver_facility_name,
+        caregiverWardName:
+          conversation.caregiver_ward_names || conversation.caregiver_ward_name,
+        caregiverLanguagePref: conversation.caregiver_language_pref,
+        caregiverIsActive: Boolean(conversation.caregiver_is_active),
+        partnerUserId: viewerIsMother
+          ? conversation.caregiver_user_id
+          : conversation.mother_user_id,
+        partnerName: viewerIsMother
+          ? conversation.caregiver_name
+          : conversation.mother_name,
+        partnerPhone: viewerIsMother
+          ? conversation.caregiver_phone
+          : conversation.mother_phone,
+        partnerEmail: viewerIsMother
+          ? conversation.caregiver_email
+          : conversation.mother_email,
+        partnerRole: viewerIsMother ? 'caregiver' : 'mother',
+        partnerFacilityName: viewerIsMother
+          ? conversation.caregiver_facility_name
+          : conversation.mother_facility_name,
+        partnerWardName: partnerWard,
+        partnerLanguagePref: viewerIsMother
+          ? conversation.caregiver_language_pref
+          : conversation.mother_language_pref,
+        partnerIsActive: viewerIsMother
+          ? Boolean(conversation.caregiver_is_active)
+          : Boolean(conversation.mother_is_active),
       },
       messages: messages.map((m) => ({
         id: m.id,

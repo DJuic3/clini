@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
-import crypto from 'crypto';
+import crypto, { randomUUID } from 'crypto';
+import fs from 'fs';
+import multer, { type FileFilterCallback } from 'multer';
+import path from 'path';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { isRoleCode } from '@clini_voice_ai/shared';
@@ -11,8 +14,10 @@ import {
   createUser,
   findUserById,
   findUserByPhoneOrEmail,
+  getUserAvatarPath,
   toAuthUser,
   updateUser,
+  updateUserAvatar,
   updateUserPassword,
   updateUserPin,
 } from '../services/userService';
@@ -22,6 +27,48 @@ import { buildResetUrl, deliverPasswordReset } from '../services/resetDeliverySe
 
 const router = Router();
 const RESET_TOKEN_HOURS = 2;
+
+const avatarsRoot = path.resolve(__dirname, '../../uploads/avatars');
+fs.mkdirSync(avatarsRoot, { recursive: true });
+
+const avatarUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, avatarsRoot),
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname || '').toLowerCase();
+      const safeExt = ['.jpg', '.jpeg', '.png', '.webp'].includes(ext)
+        ? ext
+        : '.jpg';
+      cb(null, `${randomUUID()}${safeExt}`);
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb: FileFilterCallback) => {
+    const mime = (file.mimetype || '').toLowerCase();
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const imageExts = new Set([
+      '.jpg',
+      '.jpeg',
+      '.png',
+      '.webp',
+      '.gif',
+      '.heic',
+      '.heif',
+    ]);
+    // Flutter/Android often sends application/octet-stream for camera picks.
+    if (
+      mime.startsWith('image/') ||
+      imageExts.has(ext) ||
+      mime === 'application/octet-stream' ||
+      mime === 'binary/octet-stream' ||
+      mime === ''
+    ) {
+      cb(null, true);
+      return;
+    }
+    cb(new Error('Only image uploads are allowed'));
+  },
+});
 
 function hashToken(token: string) {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -215,6 +262,104 @@ router.patch('/profile', authenticate, async (req, res) => {
   });
 
   return res.json({ token, user: authUser });
+});
+
+router.post(
+  '/avatar',
+  authenticate,
+  (req, res, next) => {
+    avatarUpload.single('avatar')(req, res, (err: unknown) => {
+      if (err) {
+        return res.status(400).json({
+          error: err instanceof Error ? err.message : 'Avatar upload failed',
+        });
+      }
+      return next();
+    });
+  },
+  async (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({ error: 'Avatar image is required' });
+    }
+
+    const previous = await getUserAvatarPath(req.user!.id);
+    const ok = await updateUserAvatar({
+      userId: req.user!.id,
+      avatarPath: req.file.filename,
+    });
+    if (!ok) {
+      fs.unlink(req.file.path, () => undefined);
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    if (previous) {
+      const oldPath = path.join(avatarsRoot, path.basename(previous));
+      if (oldPath.startsWith(avatarsRoot)) {
+        fs.unlink(oldPath, () => undefined);
+      }
+    }
+
+    const updated = await findUserById(req.user!.id);
+    if (!updated) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const authUser = await toAuthUser(updated);
+    const token = jwt.sign(authUser, env.jwtSecret, {
+      expiresIn: env.jwtExpiresIn,
+    } as jwt.SignOptions);
+
+    await writeAudit({
+      userId: authUser.id,
+      action: 'auth.avatar_update',
+      resourceType: 'user',
+      resourceId: authUser.id,
+    });
+
+    return res.json({ token, user: authUser });
+  },
+);
+
+router.delete('/avatar', authenticate, async (req, res) => {
+  const previous = await getUserAvatarPath(req.user!.id);
+  await updateUserAvatar({ userId: req.user!.id, avatarPath: null });
+  if (previous) {
+    const oldPath = path.join(avatarsRoot, path.basename(previous));
+    if (oldPath.startsWith(avatarsRoot)) {
+      fs.unlink(oldPath, () => undefined);
+    }
+  }
+
+  const updated = await findUserById(req.user!.id);
+  if (!updated) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  const authUser = await toAuthUser(updated);
+  const token = jwt.sign(authUser, env.jwtSecret, {
+    expiresIn: env.jwtExpiresIn,
+  } as jwt.SignOptions);
+
+  return res.json({ token, user: authUser });
+});
+
+router.get('/avatar/:userId', authenticate, async (req, res) => {
+  const userId = Number(req.params.userId);
+  if (!Number.isFinite(userId) || userId <= 0) {
+    return res.status(400).json({ error: 'Invalid user id' });
+  }
+
+  const avatarPath = await getUserAvatarPath(userId);
+  if (!avatarPath) {
+    return res.status(404).json({ error: 'Avatar not found' });
+  }
+
+  const absolute = path.resolve(avatarsRoot, path.basename(avatarPath));
+  if (!absolute.startsWith(avatarsRoot) || !fs.existsSync(absolute)) {
+    return res.status(404).json({ error: 'Avatar file missing' });
+  }
+
+  return res.sendFile(absolute);
 });
 
 router.post('/change-password', authenticate, async (req, res) => {

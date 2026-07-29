@@ -102,7 +102,7 @@ class _WardDetailScreenState extends State<WardDetailScreen> {
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w900,
-                          fontSize: 22,
+                          fontSize: 18,
                         ),
                       ),
                       if (ward.facilityName != null) ...[

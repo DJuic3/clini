@@ -28,7 +28,8 @@ class AppPreferences extends ChangeNotifier {
 
   bool get showQuickHints => _prefs.getBool(_quickHintsKey) ?? true;
 
-  double get textScale => largeText ? 1.12 : 1.0;
+  /// Normal UI is slightly compact; Large text stays readable without ballooning.
+  double get textScale => largeText ? 1.06 : 0.94;
 
   Future<void> setNotificationsEnabled(bool value) async {
     await _prefs.setBool(_notificationsKey, value);

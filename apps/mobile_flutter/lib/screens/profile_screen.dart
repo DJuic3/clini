@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../models/models.dart';
 import '../services/app_preferences.dart';
 import '../services/auth_controller.dart';
+import '../services/notification_delivery_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_logo.dart';
+import '../widgets/profile_avatar.dart';
 import '../widgets/server_picker.dart';
 import 'shell_screen.dart';
 
@@ -91,22 +94,47 @@ class ProfileScreen extends StatelessWidget {
             title: 'App preferences',
             children: [
               SwitchListTile.adaptive(
+                dense: true,
+                visualDensity: VisualDensity.compact,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                secondary: const Icon(Icons.notifications_active_outlined),
-                title: const Text('In-app alerts', style: TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: const Text('Show notification badges and alert cards'),
+                secondary: const Icon(Icons.notifications_active_outlined, size: 20),
+                title: const Text(
+                  'Alerts & notifications',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+                subtitle: const Text(
+                  'Top toast in-app, and system alerts when the app is closed',
+                  style: TextStyle(fontSize: 12, height: 1.3),
+                ),
                 value: prefs.notificationsEnabled,
                 activeThumbColor: AppColors.primary,
                 onChanged: (value) async {
+                  final delivery =
+                      context.read<NotificationDeliveryController>();
                   await prefs.setNotificationsEnabled(value);
+                  if (value) {
+                    await delivery.start();
+                    await delivery.onAuthenticated();
+                  } else {
+                    await delivery.onLoggedOut();
+                    delivery.stop();
+                  }
                   if (prefs.hapticsEnabled) HapticFeedback.selectionClick();
                 },
               ),
               SwitchListTile.adaptive(
+                dense: true,
+                visualDensity: VisualDensity.compact,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                secondary: const Icon(Icons.sos_outlined),
-                title: const Text('Confirm before SOS', style: TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: const Text('Ask for confirmation when sending an emergency alert'),
+                secondary: const Icon(Icons.sos_outlined, size: 20),
+                title: const Text(
+                  'Confirm before SOS',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+                subtitle: const Text(
+                  'Ask for confirmation when sending an emergency alert',
+                  style: TextStyle(fontSize: 12, height: 1.3),
+                ),
                 value: prefs.confirmSos,
                 activeThumbColor: AppColors.primary,
                 onChanged: (value) async {
@@ -115,10 +143,18 @@ class ProfileScreen extends StatelessWidget {
                 },
               ),
               SwitchListTile.adaptive(
+                dense: true,
+                visualDensity: VisualDensity.compact,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                secondary: const Icon(Icons.text_fields_rounded),
-                title: const Text('Larger text', style: TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: const Text('Increase text size across the app'),
+                secondary: const Icon(Icons.text_fields_rounded, size: 20),
+                title: const Text(
+                  'Larger text',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+                subtitle: const Text(
+                  'Increase text size across the app',
+                  style: TextStyle(fontSize: 12, height: 1.3),
+                ),
                 value: prefs.largeText,
                 activeThumbColor: AppColors.primary,
                 onChanged: (value) async {
@@ -127,10 +163,18 @@ class ProfileScreen extends StatelessWidget {
                 },
               ),
               SwitchListTile.adaptive(
+                dense: true,
+                visualDensity: VisualDensity.compact,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                secondary: const Icon(Icons.vibration_rounded),
-                title: const Text('Haptic feedback', style: TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: const Text('Light vibration on toggles and actions'),
+                secondary: const Icon(Icons.vibration_rounded, size: 20),
+                title: const Text(
+                  'Haptic feedback',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+                subtitle: const Text(
+                  'Light vibration on toggles and actions',
+                  style: TextStyle(fontSize: 12, height: 1.3),
+                ),
                 value: prefs.hapticsEnabled,
                 activeThumbColor: AppColors.primary,
                 onChanged: (value) async {
@@ -139,10 +183,18 @@ class ProfileScreen extends StatelessWidget {
                 },
               ),
               SwitchListTile.adaptive(
+                dense: true,
+                visualDensity: VisualDensity.compact,
                 contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                secondary: const Icon(Icons.lightbulb_outline),
-                title: const Text('Quick tips', style: TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: const Text('Show helpful hints on home and care screens'),
+                secondary: const Icon(Icons.lightbulb_outline, size: 20),
+                title: const Text(
+                  'Quick tips',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+                subtitle: const Text(
+                  'Show helpful hints on home and care screens',
+                  style: TextStyle(fontSize: 12, height: 1.3),
+                ),
                 value: prefs.showQuickHints,
                 activeThumbColor: AppColors.primary,
                 onChanged: (value) async {
@@ -189,6 +241,13 @@ class ProfileScreen extends StatelessWidget {
                   title: 'Record sickness',
                   subtitle: 'Log symptoms and assess risk',
                   onTap: () => context.push('/care/sickness'),
+                ),
+              if (user.canViewOutbreaks)
+                _SettingsTile(
+                  icon: Icons.coronavirus_outlined,
+                  title: 'Outbreak early warning',
+                  subtitle: 'Rising child illness signals',
+                  onTap: () => context.push('/outbreaks'),
                 ),
             ],
           ),
@@ -248,14 +307,6 @@ class _ProfileHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final initials = user.fullName
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((part) => part.isNotEmpty)
-        .take(2)
-        .map((part) => part[0].toUpperCase())
-        .join();
-
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -268,23 +319,13 @@ class _ProfileHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 64,
-            height: 64,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
-            ),
-            child: Text(
-              initials.isEmpty ? '?' : initials,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w900,
-                fontSize: 22,
-              ),
-            ),
+          ProfileAvatar(
+            userId: user.id,
+            name: user.fullName,
+            avatarUrl: user.avatarUrl,
+            size: 64,
+            showCameraBadge: true,
+            onTap: () => _openAvatarActions(context, user),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -296,15 +337,25 @@ class _ProfileHeader extends StatelessWidget {
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w900,
-                    fontSize: 20,
+                    fontSize: 14.5,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 Text(
                   user.roleLabel,
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.9),
                     fontWeight: FontWeight.w700,
+                    fontSize: 12.5,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Tap photo to upload',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.75),
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -331,6 +382,108 @@ class _ProfileHeader extends StatelessWidget {
   }
 }
 
+Future<void> _openAvatarActions(BuildContext context, AuthUser user) async {
+  final prefs = context.read<AppPreferences>();
+  final choice = await showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (context) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Profile photo',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+              ),
+              const SizedBox(height: 8),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Choose from gallery'),
+                onTap: () => Navigator.pop(context, 'gallery'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('Take a photo'),
+                onTap: () => Navigator.pop(context, 'camera'),
+              ),
+              if ((user.avatarUrl ?? '').isNotEmpty)
+                ListTile(
+                  leading: const Icon(Icons.delete_outline, color: AppColors.danger),
+                  title: const Text(
+                    'Remove photo',
+                    style: TextStyle(color: AppColors.danger),
+                  ),
+                  onTap: () => Navigator.pop(context, 'remove'),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
+  if (choice == null || !context.mounted) return;
+  if (prefs.hapticsEnabled) HapticFeedback.selectionClick();
+
+  if (choice == 'remove') {
+    final ok = await context.read<AuthController>().removeAvatar();
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Profile photo removed'
+              : (context.read<AuthController>().error ?? 'Could not remove photo'),
+        ),
+      ),
+    );
+    return;
+  }
+
+  final picker = ImagePicker();
+  final source =
+      choice == 'camera' ? ImageSource.camera : ImageSource.gallery;
+  final file = await picker.pickImage(
+    source: source,
+    maxWidth: 1200,
+    maxHeight: 1200,
+    imageQuality: 85,
+  );
+  if (file == null || !context.mounted) return;
+
+  // Dialog is pushed on the root navigator; dismiss with rootNavigator so we
+  // don't pop the Profile route off go_router's shell stack.
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    useRootNavigator: true,
+    builder: (_) => const PopScope(
+      canPop: false,
+      child: Center(child: CircularProgressIndicator()),
+    ),
+  );
+
+  final ok = await context.read<AuthController>().uploadAvatar(file.path);
+  if (!context.mounted) return;
+  Navigator.of(context, rootNavigator: true).pop();
+
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        ok
+            ? 'Profile photo updated'
+            : (context.read<AuthController>().error ?? 'Could not upload photo'),
+      ),
+    ),
+  );
+}
+
 class _HeaderChip extends StatelessWidget {
   const _HeaderChip({required this.label});
 
@@ -348,7 +501,7 @@ class _HeaderChip extends StatelessWidget {
         label,
         style: const TextStyle(
           color: Colors.white,
-          fontSize: 11.5,
+          fontSize: 10.5,
           fontWeight: FontWeight.w700,
         ),
       ),
@@ -379,7 +532,7 @@ class _SettingsSection extends StatelessWidget {
               title,
               style: const TextStyle(
                 fontWeight: FontWeight.w800,
-                fontSize: 15,
+                fontSize: 12.5,
                 color: AppColors.ink,
               ),
             ),
@@ -408,18 +561,33 @@ class _SettingsTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListTile(
+      dense: true,
+      visualDensity: VisualDensity.compact,
       onTap: onTap,
       leading: Container(
-        width: 38,
-        height: 38,
+        width: 34,
+        height: 34,
         decoration: BoxDecoration(
           color: AppColors.primary.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Icon(icon, color: AppColors.primary, size: 20),
+        child: Icon(icon, color: AppColors.primary, size: 18),
       ),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-      subtitle: Text(subtitle, style: const TextStyle(color: AppColors.muted)),
+      title: Text(
+        title,
+        style: const TextStyle(
+          fontWeight: FontWeight.w800,
+          fontSize: 13.5,
+        ),
+      ),
+      subtitle: Text(
+        subtitle,
+        style: const TextStyle(
+          color: AppColors.muted,
+          fontSize: 12,
+          height: 1.3,
+        ),
+      ),
       trailing: onTap == null
           ? null
           : const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
@@ -457,7 +625,7 @@ Future<void> _openEditProfile(BuildContext context, AuthUser user) async {
               children: [
                 const Text(
                   'Edit profile',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 14),
                 TextField(
@@ -564,7 +732,7 @@ Future<void> _openLanguagePicker(BuildContext context, AuthUser user) async {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   'Preferred language',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                 ),
               ),
             ),
@@ -635,7 +803,7 @@ Future<void> _openChangePin(BuildContext context) async {
               children: [
                 const Text(
                   'Change PIN',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 14),
                 TextField(
@@ -757,7 +925,7 @@ Future<void> _openChangePassword(BuildContext context) async {
               children: [
                 const Text(
                   'Change password',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                  style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 14),
                 TextField(

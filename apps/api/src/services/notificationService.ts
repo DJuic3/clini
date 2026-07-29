@@ -425,3 +425,105 @@ export async function markNotificationsForResource(
   );
   return Number((result as { affectedRows?: number }).affectedRows || 0);
 }
+
+export type AnnouncementAudience = 'all' | 'mother' | 'caregiver' | 'staff';
+
+export interface AnnouncementInput {
+  title: string;
+  message?: string | null;
+  severity?: 'info' | 'warning' | 'critical';
+  audience: AnnouncementAudience;
+  facilityId?: number | null;
+  createdByUserId: number;
+}
+
+async function listAnnouncementRecipientIds(input: {
+  audience: AnnouncementAudience;
+  facilityId?: number | null;
+}): Promise<number[]> {
+  const params: Record<string, unknown> = {};
+  const facilityFilter =
+    input.facilityId != null && input.facilityId > 0
+      ? 'AND u.facility_id = :facilityId'
+      : '';
+  if (input.facilityId != null && input.facilityId > 0) {
+    params.facilityId = input.facilityId;
+  }
+
+  let roleFilter = '';
+  if (input.audience === 'mother') {
+    roleFilter = `AND EXISTS (
+      SELECT 1 FROM user_roles ur
+      JOIN roles r ON r.id = ur.role_id
+      WHERE ur.user_id = u.id AND r.code = 'mother'
+    )`;
+  } else if (input.audience === 'caregiver') {
+    roleFilter = `AND EXISTS (
+      SELECT 1 FROM user_roles ur
+      JOIN roles r ON r.id = ur.role_id
+      WHERE ur.user_id = u.id AND r.code = 'caregiver'
+    )`;
+  } else if (input.audience === 'staff') {
+    roleFilter = `AND EXISTS (
+      SELECT 1 FROM user_roles ur
+      JOIN roles r ON r.id = ur.role_id
+      WHERE ur.user_id = u.id
+        AND r.code IN ('employee_staff', 'nurse_doctor', 'admin')
+    )`;
+  }
+
+  const rows = await query<Array<{ id: number }>>(
+    `SELECT DISTINCT u.id
+     FROM users u
+     WHERE u.is_active = 1
+       ${facilityFilter}
+       ${roleFilter}
+     ORDER BY u.id`,
+    params,
+  );
+  return rows.map((row) => row.id);
+}
+
+/** Fan-out an admin announcement into each recipient's personal inbox. */
+export async function createAnnouncement(input: AnnouncementInput) {
+  const recipientIds = await listAnnouncementRecipientIds({
+    audience: input.audience,
+    facilityId: input.facilityId,
+  });
+
+  if (recipientIds.length === 0) {
+    return { sent: 0, recipientIds: [] as number[] };
+  }
+
+  const title = input.title.trim();
+  const message = input.message?.trim() || null;
+  const severity = input.severity || 'info';
+  const type = 'announcement';
+
+  // Batch insert in chunks to keep packet size reasonable.
+  const chunkSize = 200;
+  for (let i = 0; i < recipientIds.length; i += chunkSize) {
+    const chunk = recipientIds.slice(i, i + chunkSize);
+    const placeholders = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?)').join(', ');
+    const values: unknown[] = [];
+    for (const userId of chunk) {
+      values.push(
+        userId,
+        type,
+        title,
+        message,
+        'announcement',
+        input.createdByUserId,
+        severity,
+      );
+    }
+    await pool.query(
+      `INSERT INTO notifications (
+         user_id, notification_type, title, message, resource_type, resource_id, severity
+       ) VALUES ${placeholders}`,
+      values,
+    );
+  }
+
+  return { sent: recipientIds.length, recipientIds };
+}

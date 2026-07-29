@@ -89,6 +89,26 @@ export async function markAllNotificationsRead() {
   });
 }
 
+export type AnnouncementAudience = 'all' | 'mother' | 'caregiver' | 'staff';
+
+export async function createAnnouncement(input: {
+  title: string;
+  message?: string | null;
+  severity?: 'info' | 'warning' | 'critical';
+  audience: AnnouncementAudience;
+  facilityId?: number | null;
+}) {
+  return apiFetch<{
+    success: boolean;
+    sent: number;
+    audience: AnnouncementAudience;
+    facilityId: number | null;
+  }>('/notifications/announce', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
 export async function listAiDatasets() {
   const data = await apiFetch<{
     datasets: Array<{

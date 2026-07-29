@@ -7,19 +7,32 @@ export type CarePartner = {
   phone: string | null;
   email: string | null;
   relationship: string | null;
+  facility_name: string | null;
+  ward_name: string | null;
+  caregiver_ward_names: string | null;
+  language_pref: string | null;
+  is_active: number;
 };
 
 export async function listLinkedCaregiversForMother(motherUserId: number) {
   return query<CarePartner[]>(
-    `SELECT u.id, u.full_name, u.phone, u.email, pl.relationship
+    `SELECT u.id, u.full_name, u.phone, u.email, pl.relationship,
+            f.name AS facility_name, w.name AS ward_name, u.language_pref, u.is_active,
+            (SELECT GROUP_CONCAT(DISTINCT w2.name ORDER BY w2.name SEPARATOR ', ')
+               FROM caregiver_wards cw2
+               JOIN wards w2 ON w2.id = cw2.ward_id
+              WHERE cw2.user_id = u.id) AS caregiver_ward_names
      FROM patient_links pl
      JOIN users u ON u.id = pl.linked_user_id
+     LEFT JOIN facilities f ON f.id = u.facility_id
+     LEFT JOIN wards w ON w.id = u.ward_id
      JOIN user_roles ur ON ur.user_id = u.id
      JOIN roles r ON r.id = ur.role_id AND r.code = 'caregiver'
      WHERE pl.patient_user_id = :motherUserId
        AND pl.status = 'active'
        AND u.is_active = 1
-     GROUP BY u.id, u.full_name, u.phone, u.email, pl.relationship
+     GROUP BY u.id, u.full_name, u.phone, u.email, pl.relationship,
+              f.name, w.name, u.language_pref, u.is_active
      ORDER BY u.full_name`,
     { motherUserId },
   );
@@ -27,15 +40,20 @@ export async function listLinkedCaregiversForMother(motherUserId: number) {
 
 export async function listLinkedMothersForCaregiver(caregiverUserId: number) {
   return query<CarePartner[]>(
-    `SELECT u.id, u.full_name, u.phone, u.email, pl.relationship
+    `SELECT u.id, u.full_name, u.phone, u.email, pl.relationship,
+            f.name AS facility_name, w.name AS ward_name, u.language_pref, u.is_active,
+            NULL AS caregiver_ward_names
      FROM patient_links pl
      JOIN users u ON u.id = pl.patient_user_id
+     LEFT JOIN facilities f ON f.id = u.facility_id
+     LEFT JOIN wards w ON w.id = u.ward_id
      JOIN user_roles ur ON ur.user_id = u.id
      JOIN roles r ON r.id = ur.role_id AND r.code = 'mother'
      WHERE pl.linked_user_id = :caregiverUserId
        AND pl.status = 'active'
        AND u.is_active = 1
-     GROUP BY u.id, u.full_name, u.phone, u.email, pl.relationship
+     GROUP BY u.id, u.full_name, u.phone, u.email, pl.relationship,
+              f.name, w.name, u.language_pref, u.is_active
      ORDER BY u.full_name`,
     { caregiverUserId },
   );
@@ -177,14 +195,40 @@ export async function getConversationById(conversationId: number) {
       mother_user_id: number;
       caregiver_user_id: number;
       mother_name: string;
+      mother_phone: string | null;
+      mother_email: string | null;
+      mother_facility_name: string | null;
+      mother_ward_name: string | null;
+      mother_language_pref: string | null;
+      mother_is_active: number;
       caregiver_name: string;
+      caregiver_phone: string | null;
+      caregiver_email: string | null;
+      caregiver_facility_name: string | null;
+      caregiver_ward_name: string | null;
+      caregiver_ward_names: string | null;
+      caregiver_language_pref: string | null;
+      caregiver_is_active: number;
     }>
   >(
     `SELECT c.id, c.mother_user_id, c.caregiver_user_id,
-            m.full_name AS mother_name, g.full_name AS caregiver_name
+            m.full_name AS mother_name, m.phone AS mother_phone, m.email AS mother_email,
+            mf.name AS mother_facility_name, mw.name AS mother_ward_name,
+            m.language_pref AS mother_language_pref, m.is_active AS mother_is_active,
+            g.full_name AS caregiver_name, g.phone AS caregiver_phone, g.email AS caregiver_email,
+            gf.name AS caregiver_facility_name, gw.name AS caregiver_ward_name,
+            (SELECT GROUP_CONCAT(DISTINCT w2.name ORDER BY w2.name SEPARATOR ', ')
+               FROM caregiver_wards cw2
+               JOIN wards w2 ON w2.id = cw2.ward_id
+              WHERE cw2.user_id = g.id) AS caregiver_ward_names,
+            g.language_pref AS caregiver_language_pref, g.is_active AS caregiver_is_active
      FROM care_conversations c
      JOIN users m ON m.id = c.mother_user_id
      JOIN users g ON g.id = c.caregiver_user_id
+     LEFT JOIN facilities mf ON mf.id = m.facility_id
+     LEFT JOIN facilities gf ON gf.id = g.facility_id
+     LEFT JOIN wards mw ON mw.id = m.ward_id
+     LEFT JOIN wards gw ON gw.id = g.ward_id
      WHERE c.id = :conversationId
      LIMIT 1`,
     { conversationId },

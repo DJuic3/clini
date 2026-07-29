@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'services/auth_controller.dart';
-import 'screens/care_screens.dart';
+import 'screens/care/care_screens.dart';
 import 'screens/campaigns_screen.dart';
-import 'screens/chat_screen.dart';
+import 'screens/chat/chat_screens.dart';
 import 'screens/children_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/notifications_screen.dart';
+import 'screens/outbreaks_screen.dart';
 import 'screens/patients_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/result_screen.dart';
@@ -94,6 +95,10 @@ GoRouter createRouter(AuthController auth) {
                 builder: (context, state) => const CareHubScreen(),
                 routes: [
                   GoRoute(
+                    path: 'assistant',
+                    builder: (context, state) => const AssistantScreen(),
+                  ),
+                  GoRoute(
                     path: 'assistance',
                     builder: (context, state) => const AssistanceScreen(),
                   ),
@@ -104,6 +109,10 @@ GoRouter createRouter(AuthController auth) {
                   GoRoute(
                     path: 'sickness',
                     builder: (context, state) => const SicknessScreen(),
+                  ),
+                  GoRoute(
+                    path: 'playground',
+                    builder: (context, state) => const PlaygroundScreen(),
                   ),
                 ],
               ),
@@ -139,6 +148,10 @@ GoRouter createRouter(AuthController auth) {
       GoRoute(
         path: '/campaigns',
         builder: (context, state) => const CampaignsScreen(),
+      ),
+      GoRoute(
+        path: '/outbreaks',
+        builder: (context, state) => const OutbreaksScreen(),
       ),
       GoRoute(
         path: '/ward',
@@ -188,7 +201,7 @@ class _RouteErrorScreen extends StatelessWidget {
               const Text(
                 'Page not found',
                 style: TextStyle(
-                  fontSize: 24,
+                  fontSize: 18,
                   fontWeight: FontWeight.w800,
                   color: AppColors.ink,
                 ),

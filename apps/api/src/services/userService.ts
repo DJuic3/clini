@@ -13,6 +13,7 @@ interface UserRow {
   facility_id: number | null;
   ward_id: number | null;
   language_pref: string;
+  avatar_path?: string | null;
   is_active: number;
   must_change_password: number;
 }
@@ -90,6 +91,9 @@ export async function toAuthUser(user: UserRow): Promise<AuthUser> {
     wardIds,
     wardNames,
     languagePref: user.language_pref,
+    avatarUrl: user.avatar_path
+      ? `/auth/avatar/${user.id}?v=${encodeURIComponent(user.avatar_path)}`
+      : null,
     mustChangePassword: Boolean(user.must_change_password),
     roles,
     permissions,
@@ -308,6 +312,25 @@ export async function updateUserPin(input: {
     [input.pinHash, input.userId],
   );
   return result.affectedRows > 0;
+}
+
+export async function updateUserAvatar(input: {
+  userId: number;
+  avatarPath: string | null;
+}) {
+  const [result] = await pool.query<ResultSetHeader>(
+    `UPDATE users SET avatar_path = ? WHERE id = ?`,
+    [input.avatarPath, input.userId],
+  );
+  return result.affectedRows > 0;
+}
+
+export async function getUserAvatarPath(userId: number): Promise<string | null> {
+  const rows = await query<Array<{ avatar_path: string | null }>>(
+    `SELECT avatar_path FROM users WHERE id = :userId AND is_active = 1 LIMIT 1`,
+    { userId },
+  );
+  return rows[0]?.avatar_path || null;
 }
 
 export async function assignRole(userId: number, roleCode: RoleCode) {

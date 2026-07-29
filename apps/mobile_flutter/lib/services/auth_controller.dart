@@ -47,27 +47,62 @@ class AuthController extends ChangeNotifier {
       return;
     }
 
+    Future<AuthUser?> fetchMe() async {
+      try {
+        return await _api.me();
+      } on AuthException {
+        rethrow;
+      } on ApiException catch (err) {
+        final message = err.message.toLowerCase();
+        if (message.contains('token') ||
+            message.contains('unauthorized') ||
+            message.contains('sign in')) {
+          rethrow;
+        }
+        return null;
+      } catch (_) {
+        return null;
+      }
+    }
+
     try {
-      user = await _api.me();
-      error = null;
+      final fresh = await fetchMe();
+      if (fresh != null) {
+        user = fresh;
+        error = null;
+        final token = await _session.getToken();
+        if (token != null && token.isNotEmpty) {
+          await _session.saveSession(token, fresh);
+        }
+        return;
+      }
+
+      // Brief network blip on cold start — retry once before using cache.
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      final retry = await fetchMe();
+      if (retry != null) {
+        user = retry;
+        error = null;
+        final token = await _session.getToken();
+        if (token != null && token.isNotEmpty) {
+          await _session.saveSession(token, retry);
+        }
+        return;
+      }
+
+      user = stored;
+      final token = await _session.getToken();
+      if (token != null && token.isNotEmpty) {
+        await _session.saveSession(token, stored);
+      }
     } on AuthException catch (err) {
       await _session.clear();
       user = null;
       error = err.message;
     } on ApiException catch (err) {
-      final message = err.message.toLowerCase();
-      if (message.contains('token') ||
-          message.contains('unauthorized') ||
-          message.contains('sign in')) {
-        await _session.clear();
-        user = null;
-        error = err.message;
-      } else {
-        // Network blip: keep cached profile for this server.
-        user = stored;
-      }
-    } catch (_) {
-      user = stored;
+      await _session.clear();
+      user = null;
+      error = err.message;
     }
   }
 
@@ -162,6 +197,40 @@ class AuthController extends ChangeNotifier {
       return false;
     } catch (_) {
       error = 'Unable to update profile. Check your connection.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> uploadAvatar(String filePath) async {
+    error = null;
+    try {
+      user = await _api.uploadAvatar(filePath);
+      notifyListeners();
+      return true;
+    } on ApiException catch (err) {
+      error = err.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      error = 'Unable to upload photo. Check your connection.';
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> removeAvatar() async {
+    error = null;
+    try {
+      user = await _api.removeAvatar();
+      notifyListeners();
+      return true;
+    } on ApiException catch (err) {
+      error = err.message;
+      notifyListeners();
+      return false;
+    } catch (_) {
+      error = 'Unable to remove photo. Check your connection.';
       notifyListeners();
       return false;
     }

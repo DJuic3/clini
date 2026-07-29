@@ -1,8 +1,18 @@
 import { query } from '../config/db';
 
+export type OutbreakAudience = 'community' | 'clinical';
+
 export interface OutbreakScope {
   isAdmin: boolean;
   facilityId: number | null;
+  /** When set, only assessments for children in these wards are included. */
+  wardIds?: number[];
+  /** Display names for the scoped wards (from the signed-in user). */
+  wardNames?: string[];
+  /** Display name for the user's facility. */
+  facilityName?: string | null;
+  /** Softens advice copy for mothers/caregivers. */
+  audience?: OutbreakAudience;
   from?: string;
   to?: string;
   diseaseId?: number;
@@ -47,12 +57,20 @@ function facilityFilter(alias: string, scope: OutbreakScope) {
   return scope.isAdmin ? '' : ` AND ${alias}.facility_id = :facilityId`;
 }
 
+function wardFilter(alias: string, scope: OutbreakScope) {
+  const wardIds = (scope.wardIds || []).filter((id) => Number.isFinite(id) && id > 0);
+  if (wardIds.length === 0) return '';
+  return ` AND FIND_IN_SET(${alias}.ward_id, :wardIdsCsv)`;
+}
+
 function params(scope: OutbreakScope) {
+  const wardIds = (scope.wardIds || []).filter((id) => Number.isFinite(id) && id > 0);
   return {
     facilityId: scope.facilityId,
     from: scope.from || null,
     to: scope.to || null,
     diseaseId: scope.diseaseId || null,
+    wardIdsCsv: wardIds.length ? wardIds.join(',') : null,
   };
 }
 
@@ -89,18 +107,24 @@ export function scoreOutbreak(input: {
   recent3: number;
   recent7: number;
   baselineWeekly: number;
+  audience?: OutbreakAudience;
 }): { level: OutbreakLevel; plainReason: string; advice: string; ratio: number | null } {
   const { diseaseCode, recent3, recent7, baselineWeekly } = input;
+  const audience = input.audience || 'clinical';
   const ratio =
     baselineWeekly > 0 ? Number((recent7 / baselineWeekly).toFixed(2)) : null;
   const highConcern = HIGH_CONCERN.has(diseaseCode.toUpperCase());
+  const disease = diseaseCode.toLowerCase();
 
   if (highConcern && recent3 >= 3) {
     return {
       level: 'critical',
       ratio,
-      plainReason: `${recent3} children with ${diseaseCode.toLowerCase()} in the last 3 days at this place — unusual for a serious illness.`,
-      advice: 'Notify the clinic in-charge and district team today. Review cases for shared school, village, or water source.',
+      plainReason: `${recent3} children with ${disease} in the last 3 days at this place — unusual for a serious illness.`,
+      advice:
+        audience === 'community'
+          ? 'Take your child to the clinic today if they are sick, and tell the nurse about other sick children nearby.'
+          : 'Notify the clinic in-charge and district team today. Review cases for shared school, village, or water source.',
     };
   }
 
@@ -111,7 +135,10 @@ export function scoreOutbreak(input: {
       plainReason: `${recent7} cases in 7 days${
         ratio != null ? ` (about ${ratio}× the usual weekly level)` : ''
       }.`,
-      advice: 'Treat as a possible outbreak. Increase case finding and report to the district health office.',
+      advice:
+        audience === 'community'
+          ? 'This may be an outbreak in your area. Seek clinic care promptly for sick children.'
+          : 'Treat as a possible outbreak. Increase case finding and report to the district health office.',
     };
   }
 
@@ -122,7 +149,10 @@ export function scoreOutbreak(input: {
       plainReason: `${recent7} cases in the last week${
         ratio != null ? `, higher than usual (${ratio}× baseline)` : ''
       }.`,
-      advice: 'Watch closely for 48 hours. Confirm diagnoses and ask about contacts in the same household or school.',
+      advice:
+        audience === 'community'
+          ? 'Watch your child closely. Go to the clinic if symptoms worsen or more children get sick.'
+          : 'Watch closely for 48 hours. Confirm diagnoses and ask about contacts in the same household or school.',
     };
   }
 
@@ -131,7 +161,10 @@ export function scoreOutbreak(input: {
       level: 'watch',
       ratio,
       plainReason: `${recent7} cases in 7 days — more than the quiet baseline for this clinic.`,
-      advice: 'Keep recording sick assessments carefully. Recheck tomorrow for a rising trend.',
+      advice:
+        audience === 'community'
+          ? 'Keep watching for fever, diarrhoea, cough, or rash. Seek care if your child looks worse.'
+          : 'Keep recording sick assessments carefully. Recheck tomorrow for a rising trend.',
     };
   }
 
@@ -142,7 +175,10 @@ export function scoreOutbreak(input: {
       recent7 === 0
         ? 'No recent sick assessments for this disease here.'
         : `${recent7} case(s) in 7 days — within the usual range.`,
-    advice: 'Continue routine child clinic recording.',
+    advice:
+      audience === 'community'
+        ? 'Continue usual care. Seek help if your child becomes very sick.'
+        : 'Continue routine child clinic recording.',
   };
 }
 
@@ -191,6 +227,7 @@ export async function getOutbreakDailySeries(
      LEFT JOIN wards w ON w.id = cp.ward_id
      WHERE 1=1
        ${facilityFilter('cp', scope)}
+       ${wardFilter('cp', scope)}
        ${fromFilter}
        ${toFilter}
        ${diseaseFilter}
@@ -237,6 +274,8 @@ export async function getOutbreakSummary(scope: OutbreakScope) {
   const today = scope.to ? parseDay(scope.to) || new Date() : new Date();
   const end = new Date(today);
   end.setHours(0, 0, 0, 0);
+  const audience = scope.audience || 'clinical';
+  const wardIds = (scope.wardIds || []).filter((id) => Number.isFinite(id) && id > 0);
 
   const start7 = daysAgo(end, 6);
   const start3 = daysAgo(end, 2);
@@ -285,7 +324,6 @@ export async function getOutbreakSummary(scope: OutbreakScope) {
     }
   }
 
-  // Attach disease ids for filters / links
   const diseaseRows = await query<Array<{ id: number; code: string }>>(
     `SELECT id, code FROM childhood_diseases`,
   );
@@ -302,6 +340,7 @@ export async function getOutbreakSummary(scope: OutbreakScope) {
       recent3: acc.recent3Cases,
       recent7: acc.recent7Cases,
       baselineWeekly,
+      audience,
     });
 
     signals.push({
@@ -349,15 +388,66 @@ export async function getOutbreakSummary(scope: OutbreakScope) {
   }
 
   const alerts = signals.filter((s) => s.level !== 'normal');
+  const scopeLevel = scope.isAdmin
+    ? 'system'
+    : wardIds.length > 0
+      ? 'ward'
+      : 'facility';
+
+  const wardNames = Array.from(
+    new Set(
+      [
+        ...(scope.wardNames || []),
+        ...signals
+          .map((signal) => signal.wardName?.trim())
+          .filter((name): name is string => Boolean(name)),
+      ].map((name) => name.trim())
+        .filter(Boolean),
+    ),
+  );
+  const facilityNames = Array.from(
+    new Set(
+      [
+        scope.facilityName?.trim(),
+        ...signals
+          .map((signal) => signal.facilityName?.trim())
+          .filter((name): name is string => Boolean(name)),
+      ]
+        .filter((name): name is string => Boolean(name))
+        .map((name) => name.trim()),
+    ),
+  );
 
   return {
     generatedAt: new Date().toISOString(),
+    scope: {
+      level: scopeLevel,
+      audience,
+      facilityId: scope.isAdmin ? null : scope.facilityId,
+      facilityNames,
+      wardIds,
+      wardNames,
+      label:
+        scopeLevel === 'system'
+          ? 'All facilities'
+          : scopeLevel === 'ward'
+            ? wardNames.length
+              ? `Your ward${wardNames.length === 1 ? '' : 's'}: ${wardNames.join(', ')}`
+              : 'Your ward'
+            : facilityNames[0]
+              ? `Your clinic: ${facilityNames[0]}`
+              : 'Your clinic',
+    },
     model: {
       name: 'child_disease_outbreak',
       versionLabel: 'v0.1-rules',
       type: 'outbreak',
       explanation:
-        'Looks at sick-child entries already recorded in the system. Compares the last 7 days with the usual weekly level for the same disease and clinic/ward.',
+        scopeLevel === 'ward'
+          ? 'Looks at sick-child entries for your ward. Compares the last 7 days with the usual weekly level for the same disease.'
+          : scopeLevel === 'facility'
+            ? 'Looks at sick-child entries for your clinic. Compares the last 7 days with the usual weekly level for the same disease and ward.'
+            : 'Looks at sick-child entries already recorded in the system. Compares the last 7 days with the usual weekly level for the same disease and clinic/ward.',
     },
     totals: {
       assessmentsInWindow: series.reduce((sum, row) => sum + row.cases, 0),

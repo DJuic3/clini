@@ -13,6 +13,8 @@ export interface AuthUser {
   /** Display names for wardIds (same order when available). */
   wardNames: string[];
   languagePref: string;
+  /** Relative API path when set, e.g. /auth/avatar/12 */
+  avatarUrl: string | null;
   mustChangePassword: boolean;
   roles: RoleCode[];
   permissions: PermissionCode[];

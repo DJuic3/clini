@@ -210,7 +210,7 @@ class CampaignCard extends StatelessWidget {
                     campaign.title,
                     style: const TextStyle(
                       fontWeight: FontWeight.w800,
-                      fontSize: 16,
+                      fontSize: 14.5,
                       color: AppColors.ink,
                     ),
                   ),

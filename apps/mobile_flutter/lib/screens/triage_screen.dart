@@ -104,7 +104,7 @@ class _TriageScreenState extends State<TriageScreen> {
           const Text(
             'Select symptoms',
             style: TextStyle(
-              fontSize: 24,
+              fontSize: 17,
               fontWeight: FontWeight.w800,
               color: AppColors.ink,
             ),

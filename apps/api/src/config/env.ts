@@ -17,4 +17,11 @@ export const env = {
     password: process.env.MYSQL_PASSWORD || 'clini_voice_secret',
     database: process.env.MYSQL_DATABASE || 'clini_voice_ai',
   },
+  playground: {
+    /** Optional Tavily key for richer web search results. */
+    tavilyApiKey:
+      process.env.TAVILY_API_KEY || process.env.PLAYGROUND_SEARCH_API_KEY || '',
+    /** Optional Brave Search API key. */
+    braveApiKey: process.env.BRAVE_SEARCH_API_KEY || '',
+  },
 };

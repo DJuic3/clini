@@ -1,7 +1,10 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
+import 'package:path/path.dart' as p;
 
 import '../config/app_config.dart';
 import '../models/models.dart';
@@ -16,6 +19,38 @@ class ApiException implements Exception {
 
 class AuthException extends ApiException {
   AuthException([super.message = 'Please sign in again.']);
+}
+
+MediaType _imageMediaType(String filePath, {String? fileName}) {
+  final ext = p.extension(fileName ?? filePath).toLowerCase();
+  switch (ext) {
+    case '.png':
+      return MediaType('image', 'png');
+    case '.webp':
+      return MediaType('image', 'webp');
+    case '.gif':
+      return MediaType('image', 'gif');
+    case '.heic':
+      return MediaType('image', 'heic');
+    case '.heif':
+      return MediaType('image', 'heif');
+    case '.jpg':
+    case '.jpeg':
+      return MediaType('image', 'jpeg');
+    default:
+      // Camera temps on Android/iOS often lack a reliable extension.
+      return MediaType('image', 'jpeg');
+  }
+}
+
+String _imageUploadFileName(String filePath, {String? fileName}) {
+  final name = fileName ?? p.basename(filePath);
+  final ext = p.extension(name).toLowerCase();
+  if (['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif']
+      .contains(ext)) {
+    return name;
+  }
+  return 'avatar.jpg';
 }
 
 class SessionStore {
@@ -34,10 +69,37 @@ class SessionStore {
   String _userKey([String? base]) =>
       'clini_voice_user::${base ?? AppConfig.apiBaseUrl}';
 
-  Future<String?> getToken() => _storage.read(key: _tokenKey());
+  String _serverTokenKey([String? serverId]) =>
+      'clini_voice_token_server::${serverId ?? AppConfig.selectedServerId}';
+
+  String _serverUserKey([String? serverId]) =>
+      'clini_voice_user_server::${serverId ?? AppConfig.selectedServerId}';
+
+  Future<String?> getToken() async {
+    final byUrl = await _storage.read(key: _tokenKey());
+    if (byUrl != null && byUrl.isNotEmpty) return byUrl;
+
+    // LAN IP / resolved URL can change between launches; fall back to the
+    // session saved for this server option (local / cloud / auto).
+    final byServer = await _storage.read(key: _serverTokenKey());
+    if (byServer == null || byServer.isEmpty) return null;
+    await _storage.write(key: _tokenKey(), value: byServer);
+    return byServer;
+  }
 
   Future<AuthUser?> getUser() async {
     final raw = await _storage.read(key: _userKey());
+    final parsed = _parseUser(raw);
+    if (parsed != null) return parsed;
+
+    final serverRaw = await _storage.read(key: _serverUserKey());
+    final serverUser = _parseUser(serverRaw);
+    if (serverUser == null) return null;
+    await _storage.write(key: _userKey(), value: serverRaw);
+    return serverUser;
+  }
+
+  AuthUser? _parseUser(String? raw) {
     if (raw == null || raw.isEmpty) return null;
     try {
       return AuthUser.fromJson(jsonDecode(raw) as Map<String, dynamic>);
@@ -48,11 +110,11 @@ class SessionStore {
 
   Future<void> saveSession(String token, AuthUser user) async {
     final base = AppConfig.apiBaseUrl;
+    final encoded = jsonEncode(user.toJson());
     await _storage.write(key: _tokenKey(base), value: token);
-    await _storage.write(
-      key: _userKey(base),
-      value: jsonEncode(user.toJson()),
-    );
+    await _storage.write(key: _userKey(base), value: encoded);
+    await _storage.write(key: _serverTokenKey(), value: token);
+    await _storage.write(key: _serverUserKey(), value: encoded);
   }
 
   /// Migrate old single-server session keys once.
@@ -69,6 +131,10 @@ class SessionStore {
       if (legacyUser != null && legacyUser.isNotEmpty) {
         await _storage.write(key: _userKey(legacyBase), value: legacyUser);
       }
+      await _storage.write(key: _serverTokenKey(), value: legacyToken);
+      if (legacyUser != null && legacyUser.isNotEmpty) {
+        await _storage.write(key: _serverUserKey(), value: legacyUser);
+      }
     }
     await _storage.delete(key: _legacyTokenKey);
     await _storage.delete(key: _legacyUserKey);
@@ -79,6 +145,8 @@ class SessionStore {
     final target = base ?? AppConfig.apiBaseUrl;
     await _storage.delete(key: _tokenKey(target));
     await _storage.delete(key: _userKey(target));
+    await _storage.delete(key: _serverTokenKey());
+    await _storage.delete(key: _serverUserKey());
   }
 
   Future<void> clearAll() async {
@@ -123,6 +191,7 @@ class ApiClient {
             headers: headers,
             body: body == null ? null : jsonEncode(body),
           ),
+        'DELETE' => _http.delete(uri, headers: headers),
         _ => _http.get(uri, headers: headers),
       };
       response = await future.timeout(const Duration(seconds: 15));
@@ -330,12 +399,49 @@ class ApiClient {
     return (data['conversationId'] as num).toInt();
   }
 
-  Future<List<CareMessage>> listMessages(int conversationId, {int? afterId}) async {
+  Future<({CareThreadInfo? conversation, List<CareMessage> messages})>
+      listMessages(
+    int conversationId, {
+    int? afterId,
+  }) async {
     final query = afterId != null ? '?afterId=$afterId' : '';
-    final data = await request('/care/conversations/$conversationId/messages$query');
-    return (data['messages'] as List<dynamic>? ?? const [])
-        .map((row) => CareMessage.fromJson(row as Map<String, dynamic>))
-        .toList();
+    final data =
+        await request('/care/conversations/$conversationId/messages$query');
+    final conversationRaw = data['conversation'];
+    CareThreadInfo? conversation;
+    if (conversationRaw is Map) {
+      conversation = CareThreadInfo.fromJson(
+        Map<String, dynamic>.from(conversationRaw),
+      );
+    }
+    return (
+      conversation: conversation,
+      messages: (data['messages'] as List<dynamic>? ?? const [])
+          .map((row) => CareMessage.fromJson(
+                Map<String, dynamic>.from(row as Map),
+              ))
+          .toList(),
+    );
+  }
+
+  /// Best-effort contact details for a care partner (by id or name).
+  Future<CarePartner?> findCarePartner({
+    int? userId,
+    String? fullName,
+  }) async {
+    final partners = await listCarePartners();
+    if (userId != null && userId > 0) {
+      for (final partner in partners) {
+        if (partner.id == userId) return partner;
+      }
+    }
+    final needle = fullName?.trim().toLowerCase();
+    if (needle != null && needle.isNotEmpty) {
+      for (final partner in partners) {
+        if (partner.fullName.trim().toLowerCase() == needle) return partner;
+      }
+    }
+    return null;
   }
 
   Future<int> sendMessage(int conversationId, String body) async {
@@ -487,6 +593,27 @@ class ApiClient {
     return WardOverview.fromJson(data);
   }
 
+  Future<OutbreakSummary> getOutbreakSummary({
+    String? from,
+    String? to,
+    int? diseaseId,
+  }) async {
+    final params = <String, String>{
+      if (from != null && from.isNotEmpty) 'from': from,
+      if (to != null && to.isNotEmpty) 'to': to,
+      if (diseaseId != null) 'diseaseId': '$diseaseId',
+    };
+    final qs = params.isEmpty
+        ? ''
+        : '?${params.entries.map((e) => '${e.key}=${Uri.encodeQueryComponent(e.value)}').join('&')}';
+    final data = await request('/outbreaks/summary$qs');
+    final summary = data['summary'];
+    if (summary is! Map) {
+      throw ApiException('Outbreak summary unavailable');
+    }
+    return OutbreakSummary.fromJson(Map<String, dynamic>.from(summary));
+  }
+
   Future<AuthUser> updateProfile({
     required String fullName,
     String? phone,
@@ -509,6 +636,80 @@ class ApiClient {
       await _session.saveSession(token, user);
     }
     return user;
+  }
+
+  Future<AuthUser> uploadAvatar(String filePath) async {
+    final token = await _session.getToken();
+    final request = http.MultipartRequest('POST', _uri('/auth/avatar'));
+    if (token != null && token.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    final uploadName = _imageUploadFileName(filePath);
+    request.files.add(
+      await http.MultipartFile.fromPath(
+        'avatar',
+        filePath,
+        filename: uploadName,
+        contentType: _imageMediaType(filePath, fileName: uploadName),
+      ),
+    );
+    final streamed = await _http.send(request).timeout(const Duration(seconds: 30));
+    final response = await http.Response.fromStream(streamed);
+    Map<String, dynamic> decoded;
+    try {
+      decoded = response.body.isEmpty
+          ? <String, dynamic>{}
+          : jsonDecode(response.body) as Map<String, dynamic>;
+    } on FormatException {
+      throw ApiException('Unable to upload photo (${response.statusCode})');
+    }
+    if (response.statusCode == 401) {
+      await onUnauthorized?.call();
+      throw AuthException();
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException(
+        decoded['error']?.toString() ??
+            'Unable to upload photo (${response.statusCode})',
+      );
+    }
+    final user = AuthUser.fromJson(decoded['user'] as Map<String, dynamic>);
+    final nextToken = decoded['token'] as String?;
+    if (nextToken != null && nextToken.isNotEmpty) {
+      await _session.saveSession(nextToken, user);
+    }
+    return user;
+  }
+
+  Future<AuthUser> removeAvatar() async {
+    final data = await request('/auth/avatar', method: 'DELETE');
+    final user = AuthUser.fromJson(data['user'] as Map<String, dynamic>);
+    final token = data['token'] as String?;
+    if (token != null && token.isNotEmpty) {
+      await _session.saveSession(token, user);
+    }
+    return user;
+  }
+
+  Future<Uint8List> fetchAvatarBytes(int userId) async {
+    final token = await _session.getToken();
+    final response = await _http
+        .get(
+          _uri('/auth/avatar/$userId'),
+          headers: {
+            if (token != null && token.isNotEmpty)
+              'Authorization': 'Bearer $token',
+          },
+        )
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode == 401) {
+      await onUnauthorized?.call();
+      throw AuthException();
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException('Avatar unavailable (${response.statusCode})');
+    }
+    return response.bodyBytes;
   }
 
   Future<void> changePassword({
@@ -542,5 +743,29 @@ class ApiClient {
         'newPin': newPin,
       },
     );
+  }
+
+  Future<AssistantReply> askAssistant(
+    String question, {
+    String inputSource = 'typed',
+  }) async {
+    final data = await request(
+      '/assistant/assess',
+      method: 'POST',
+      body: {
+        'description': question.trim(),
+        'inputSource': inputSource,
+      },
+    );
+    return AssistantReply.fromJson(data);
+  }
+
+  Future<PlaygroundSearchResult> searchPlayground(String query) async {
+    final data = await request(
+      '/playground/search',
+      method: 'POST',
+      body: {'query': query.trim()},
+    );
+    return PlaygroundSearchResult.fromJson(data);
   }
 }

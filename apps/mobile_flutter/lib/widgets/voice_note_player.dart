@@ -107,10 +107,8 @@ class _VoiceNotePlayerState extends State<VoiceNotePlayer> {
 
   @override
   Widget build(BuildContext context) {
-    final fg = widget.mine ? Colors.white : AppColors.ink;
-    final muted = widget.mine
-        ? Colors.white.withValues(alpha: 0.78)
-        : AppColors.muted;
+    final fg = AppColors.ink;
+    final muted = AppColors.muted;
     final progress = _duration.inMilliseconds <= 0
         ? 0.0
         : (_position.inMilliseconds / _duration.inMilliseconds).clamp(0.0, 1.0);
@@ -119,9 +117,7 @@ class _VoiceNotePlayerState extends State<VoiceNotePlayer> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Material(
-          color: widget.mine
-              ? Colors.white.withValues(alpha: 0.18)
-              : AppColors.primary.withValues(alpha: 0.12),
+          color: AppColors.primary.withValues(alpha: 0.14),
           shape: const CircleBorder(),
           child: InkWell(
             customBorder: const CircleBorder(),
@@ -141,7 +137,7 @@ class _VoiceNotePlayerState extends State<VoiceNotePlayer> {
                       )
                     : Icon(
                         _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                        color: fg,
+                        color: AppColors.primary,
                       ),
               ),
             ),
@@ -158,10 +154,8 @@ class _VoiceNotePlayerState extends State<VoiceNotePlayer> {
                 child: LinearProgressIndicator(
                   value: progress,
                   minHeight: 4,
-                  backgroundColor: widget.mine
-                      ? Colors.white.withValues(alpha: 0.25)
-                      : AppColors.border,
-                  color: widget.mine ? Colors.white : AppColors.primary,
+                  backgroundColor: AppColors.border,
+                  color: AppColors.primary,
                 ),
               ),
               const SizedBox(height: 6),

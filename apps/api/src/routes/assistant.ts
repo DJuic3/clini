@@ -10,6 +10,7 @@ import {
   extractSymptomsFromTranscript,
 } from '../services/nlpService';
 import { answerFromRag } from '../services/ragService';
+import { assessFeeling } from '../services/feelingAssessmentService';
 
 interface QaRecord {
   id: string;
@@ -1429,6 +1430,39 @@ router.post('/ask', async (req, res) => {
   }
 
   return res.json(payload);
+});
+
+router.post('/assess', async (req, res) => {
+  const schema = z.object({
+    description: z.string().trim().min(2).max(1000),
+    inputSource: z.enum(['typed', 'voice', 'api']).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.flatten() });
+  }
+
+  const assessment = assessFeeling(parsed.data.description);
+
+  try {
+    await logAssistantInteraction({
+      userId: req.user?.id,
+      question: parsed.data.description,
+      matchedId: assessment.matchedId,
+      score: assessment.score,
+      answer: `${assessment.possibleProblem}\n${assessment.guidance}`,
+      nextAction: assessment.whatToDo,
+      redFlags: assessment.redFlags,
+      extractedSymptoms: Object.fromEntries(
+        assessment.detectedSymptoms.map((symptom) => [symptom, true]),
+      ),
+      inputSource: parsed.data.inputSource || 'typed',
+    });
+  } catch (err) {
+    console.error('Failed to log feeling assessment', err);
+  }
+
+  return res.json(assessment);
 });
 
 export default router;

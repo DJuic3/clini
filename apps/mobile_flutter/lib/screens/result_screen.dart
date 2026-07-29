@@ -50,7 +50,7 @@ class ResultScreen extends StatelessWidget {
                 Text(
                   riskLevel.toUpperCase(),
                   style: const TextStyle(
-                    fontSize: 32,
+                    fontSize: 20,
                     fontWeight: FontWeight.w900,
                     color: AppColors.ink,
                   ),

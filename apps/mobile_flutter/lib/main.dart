@@ -1,32 +1,60 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:workmanager/workmanager.dart';
 
 import 'app_router.dart';
 import 'config/app_config.dart';
 import 'services/api_client.dart';
 import 'services/app_preferences.dart';
 import 'services/auth_controller.dart';
+import 'services/local_notification_service.dart';
+import 'services/notification_delivery_controller.dart';
+import 'services/notification_toast_controller.dart';
 import 'services/unread_inbox_controller.dart';
 import 'theme/app_theme.dart';
+import 'widgets/notification_toast_host.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await AppConfig.init();
   await AppConfig.resolveApiBaseUrl();
+  await ensureBackgroundSessionReadable();
+
+  try {
+    await Workmanager().initialize(notificationBackgroundDispatcher);
+  } catch (error, stack) {
+    debugPrint('Workmanager unavailable: $error');
+    debugPrintStack(stackTrace: stack);
+  }
+  await LocalNotificationService.instance.init();
 
   final session = SessionStore();
   final api = ApiClient(session);
   final auth = AuthController(api, session);
   final inbox = UnreadInboxController(api);
   final prefs = await AppPreferences.load();
+  final toasts = NotificationToastController();
   await auth.bootstrap();
   if (auth.isAuthenticated) {
     await inbox.refresh();
   }
 
   final router = createRouter(auth);
+  final delivery = NotificationDeliveryController(
+    api: api,
+    inbox: inbox,
+    prefs: prefs,
+    toasts: toasts,
+    navigate: (location) => router.go(location),
+  );
+
+  LocalNotificationService.instance.onTap = delivery.openFromPayload;
+
+  if (auth.isAuthenticated && prefs.notificationsEnabled) {
+    await delivery.start();
+  }
 
   runApp(
     MultiProvider(
@@ -35,16 +63,23 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: auth),
         ChangeNotifierProvider.value(value: prefs),
         ChangeNotifierProvider.value(value: inbox),
+        ChangeNotifierProvider.value(value: toasts),
+        Provider.value(value: delivery),
       ],
-      child: CliniVoiceApp(router: router),
+      child: CliniVoiceApp(router: router, delivery: delivery),
     ),
   );
 }
 
 class CliniVoiceApp extends StatefulWidget {
-  const CliniVoiceApp({super.key, required this.router});
+  const CliniVoiceApp({
+    super.key,
+    required this.router,
+    required this.delivery,
+  });
 
   final GoRouter router;
+  final NotificationDeliveryController delivery;
 
   @override
   State<CliniVoiceApp> createState() => _CliniVoiceAppState();
@@ -54,6 +89,19 @@ class _CliniVoiceAppState extends State<CliniVoiceApp> {
   AuthController? _auth;
   UnreadInboxController? _inbox;
   bool? _wasAuthenticated;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final payload =
+          await LocalNotificationService.instance.takeLaunchPayload();
+      if (payload == null || !mounted) return;
+      if (context.read<AuthController>().isAuthenticated) {
+        widget.delivery.openFromPayload(payload);
+      }
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -76,8 +124,12 @@ class _CliniVoiceAppState extends State<CliniVoiceApp> {
     final now = auth.isAuthenticated;
     if (now && _wasAuthenticated != true) {
       inbox.refresh();
+      widget.delivery.onAuthenticated();
+      widget.delivery.start();
     } else if (!now && _wasAuthenticated == true) {
       inbox.clear();
+      widget.delivery.onLoggedOut();
+      widget.delivery.stop();
     }
     _wasAuthenticated = now;
   }
@@ -85,6 +137,7 @@ class _CliniVoiceAppState extends State<CliniVoiceApp> {
   @override
   void dispose() {
     _auth?.removeListener(_onAuthChanged);
+    widget.delivery.stop();
     super.dispose();
   }
 
@@ -101,7 +154,9 @@ class _CliniVoiceAppState extends State<CliniVoiceApp> {
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(prefs.textScale),
           ),
-          child: child ?? const SizedBox.shrink(),
+          child: NotificationToastHost(
+            child: child ?? const SizedBox.shrink(),
+          ),
         );
       },
     );

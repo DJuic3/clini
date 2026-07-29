@@ -120,7 +120,7 @@ class _LoginScreenState extends State<LoginScreen>
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: Colors.white,
-                      fontSize: 28,
+                      fontSize: 22,
                       fontWeight: FontWeight.w800,
                       height: 1.2,
                     ),
@@ -182,7 +182,7 @@ class _LoginScreenState extends State<LoginScreen>
                                   Text(
                                     'Sign in',
                                     style: TextStyle(
-                                      fontSize: 22,
+                                      fontSize: 18,
                                       fontWeight: FontWeight.w800,
                                       color: AppColors.ink,
                                     ),

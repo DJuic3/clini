@@ -1,10 +1,14 @@
 import { Router } from 'express';
-import { authenticate } from '../middleware/auth';
+import { z } from 'zod';
+import { authenticate, requirePermissions } from '../middleware/auth';
+import { writeAudit } from '../utils/audit';
 import {
+  createAnnouncement,
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
   markNotificationsForResource,
+  type AnnouncementAudience,
 } from '../services/notificationService';
 
 const router = Router();
@@ -42,6 +46,54 @@ router.get('/summary', async (req, res) => {
     unread: notifications.filter((notification) => !notification.readAt).length,
   });
 });
+
+router.post(
+  '/announce',
+  requirePermissions('user:manage'),
+  async (req, res) => {
+    const schema = z.object({
+      title: z.string().trim().min(3).max(150),
+      message: z.string().trim().max(4000).optional().nullable(),
+      severity: z.enum(['info', 'warning', 'critical']).optional(),
+      audience: z.enum(['all', 'mother', 'caregiver', 'staff']),
+      facilityId: z.number().int().positive().optional().nullable(),
+    });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.flatten() });
+    }
+
+    const audience = parsed.data.audience as AnnouncementAudience;
+    const result = await createAnnouncement({
+      title: parsed.data.title,
+      message: parsed.data.message,
+      severity: parsed.data.severity,
+      audience,
+      facilityId: parsed.data.facilityId ?? null,
+      createdByUserId: req.user!.id,
+    });
+
+    await writeAudit({
+      userId: req.user!.id,
+      action: 'notification.announce',
+      resourceType: 'notification',
+      metadata: {
+        audience,
+        facilityId: parsed.data.facilityId ?? null,
+        severity: parsed.data.severity || 'info',
+        title: parsed.data.title,
+        sent: result.sent,
+      },
+    });
+
+    return res.status(201).json({
+      success: true,
+      sent: result.sent,
+      audience,
+      facilityId: parsed.data.facilityId ?? null,
+    });
+  },
+);
 
 router.patch('/resource/read', async (req, res) => {
   const resourceType = String(req.body?.resourceType || '');

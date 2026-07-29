@@ -21,69 +21,117 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late Future<_DashboardData> _future;
+  DateTime? _lastReloadAt;
+  String? _loadWarning;
 
   @override
   void initState() {
     super.initState();
-    _future = _load();
+    WidgetsBinding.instance.addObserver(this);
+    _future = _load(retries: 2);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<UnreadInboxController>().refresh();
     });
   }
 
-  Future<_DashboardData> _load() async {
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !mounted) return;
+    final last = _lastReloadAt;
+    if (last != null &&
+        DateTime.now().difference(last) < const Duration(seconds: 12)) {
+      return;
+    }
+    unawaited(_reload());
+  }
+
+  Future<_DashboardData> _load({int retries = 0}) async {
     final api = context.read<ApiClient>();
     final user = context.read<AuthController>().user!;
+    Object? firstError;
 
-    final childrenFuture = user.canViewChildren
-        ? api.listMyChildren().then((v) => v, onError: (_) => <ChildSummary>[])
-        : Future.value(<ChildSummary>[]);
-    final encountersFuture = api
-        .listEncounters()
-        .then((v) => v, onError: (_) => <EncounterSummary>[]);
-    final partnersFuture = user.canMessage
-        ? api.listCarePartners().then((v) => v, onError: (_) => <CarePartner>[])
-        : Future.value(<CarePartner>[]);
-    final unreadFuture =
-        api.unreadNotifications().then((v) => v, onError: (_) => 0);
-    final bannersFuture = api
-        .listActiveBanners(placement: 'home')
-        .then((v) => v, onError: (_) => <AdBanner>[]);
-    final campaignsFuture = api
-        .listActiveCampaigns()
-        .then((v) => v, onError: (_) => <Campaign>[]);
+    Future<T> guard<T>(Future<T> future, T fallback) async {
+      try {
+        return await future;
+      } catch (err) {
+        firstError ??= err;
+        return fallback;
+      }
+    }
 
-    final results = await Future.wait([
-      childrenFuture,
-      encountersFuture,
-      partnersFuture,
-      unreadFuture,
-      bannersFuture,
-      campaignsFuture,
-    ]);
+    Future<_DashboardData> once() async {
+      firstError = null;
+      final childrenFuture = user.canViewChildren
+          ? guard(api.listMyChildren(), <ChildSummary>[])
+          : Future.value(<ChildSummary>[]);
+      final encountersFuture =
+          guard(api.listEncounters(), <EncounterSummary>[]);
+      final partnersFuture = user.canMessage
+          ? guard(api.listCarePartners(), <CarePartner>[])
+          : Future.value(<CarePartner>[]);
+      final unreadFuture = guard(api.unreadNotifications(), 0);
+      final bannersFuture =
+          guard(api.listActiveBanners(placement: 'home'), <AdBanner>[]);
+      final campaignsFuture =
+          guard(api.listActiveCampaigns(), <Campaign>[]);
 
-    return _DashboardData(
-      children: results[0] as List<ChildSummary>,
-      encounters: results[1] as List<EncounterSummary>,
-      partners: results[2] as List<CarePartner>,
-      unread: results[3] as int,
-      banners: results[4] as List<AdBanner>,
-      campaigns: results[5] as List<Campaign>,
-    );
+      final results = await Future.wait([
+        childrenFuture,
+        encountersFuture,
+        partnersFuture,
+        unreadFuture,
+        bannersFuture,
+        campaignsFuture,
+      ]);
+
+      return _DashboardData(
+        children: results[0] as List<ChildSummary>,
+        encounters: results[1] as List<EncounterSummary>,
+        partners: results[2] as List<CarePartner>,
+        unread: results[3] as int,
+        banners: results[4] as List<AdBanner>,
+        campaigns: results[5] as List<Campaign>,
+        partialFailure: firstError != null,
+        errorMessage: firstError?.toString(),
+      );
+    }
+
+    var data = await once();
+    var remaining = retries;
+    while (data.partialFailure && remaining > 0) {
+      remaining -= 1;
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      if (!mounted) return data;
+      data = await once();
+    }
+
+    _lastReloadAt = DateTime.now();
+    _loadWarning = data.partialFailure
+        ? (data.errorMessage ?? 'Some home data could not be loaded.')
+        : null;
+    return data;
   }
 
   Future<void> _reload() async {
-    final next = _load();
+    final next = _load(retries: 1);
     setState(() {
       _future = next;
+      _loadWarning = null;
     });
     await Future.wait([
       next,
       context.read<UnreadInboxController>().refresh(),
     ]);
+    if (mounted) setState(() {});
   }
 
   @override
@@ -111,7 +159,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Text(
                   'Hello, ${user.fullName.split(' ').first}',
                   style: const TextStyle(
-                    fontSize: 26,
+                    fontSize: 20,
                     fontWeight: FontWeight.w800,
                     color: AppColors.ink,
                   ),
@@ -124,20 +172,39 @@ class _HomeScreenState extends State<HomeScreen> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
                 Text(
                   user.isMother
-                      ? 'Your care hub for symptoms, your child, and caregiver support.'
-                      : 'Support linked mothers, triage, and ward patients.',
-                  style: const TextStyle(color: AppColors.muted, height: 1.4),
+                      ? 'Symptoms, child care, and support.'
+                      : 'Mothers, triage, and ward patients.',
+                  style: const TextStyle(
+                    color: AppColors.muted,
+                    fontSize: 12.5,
+                    height: 1.3,
+                  ),
                 ),
-                if (user.isMother) ...[
+                if (user.isMother ||
+                    user.facilityName != null ||
+                    user.wardLabel.isNotEmpty) ...[
                   const SizedBox(height: 16),
-                  const SosButton(),
-                ],
-                if (user.facilityName != null || user.wardLabel.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  _ClinicInfoCard(user: user),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (user.isMother)
+                          const Expanded(
+                            child: SosButton(compact: true),
+                          ),
+                        if (user.isMother &&
+                            (user.facilityName != null ||
+                                user.wardLabel.isNotEmpty))
+                          const SizedBox(width: 10),
+                        if (user.facilityName != null ||
+                            user.wardLabel.isNotEmpty)
+                          Expanded(child: _ClinicInfoCard(user: user)),
+                      ],
+                    ),
+                  ),
                 ],
                 const SizedBox(height: 18),
                 if (snapshot.connectionState != ConnectionState.done)
@@ -146,6 +213,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Center(child: CircularProgressIndicator()),
                   )
                 else ...[
+                  if (_loadWarning != null ||
+                      (data?.partialFailure ?? false)) ...[
+                    _HomeLoadWarning(
+                      message: _loadWarning ??
+                          data?.errorMessage ??
+                          'Some home data could not be loaded.',
+                      onRetry: _reload,
+                    ),
+                    const SizedBox(height: 14),
+                  ],
                   if ((data?.banners ?? const []).isNotEmpty) ...[
                     _AdBannerCarousel(banners: data!.banners),
                     const SizedBox(height: 18),
@@ -161,7 +238,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     'Quick actions',
                     style: TextStyle(
                       fontWeight: FontWeight.w800,
-                      fontSize: 16,
+                      fontSize: 14.5,
                       color: AppColors.ink,
                     ),
                   ),
@@ -189,6 +266,8 @@ class _DashboardData {
     required this.unread,
     required this.banners,
     required this.campaigns,
+    this.partialFailure = false,
+    this.errorMessage,
   });
 
   final List<ChildSummary> children;
@@ -197,6 +276,52 @@ class _DashboardData {
   final int unread;
   final List<AdBanner> banners;
   final List<Campaign> campaigns;
+  final bool partialFailure;
+  final String? errorMessage;
+}
+
+class _HomeLoadWarning extends StatelessWidget {
+  const _HomeLoadWarning({
+    required this.message,
+    required this.onRetry,
+  });
+
+  final String message;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF7ED),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFFDBA74)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.wifi_off_rounded, color: Color(0xFFC2410C), size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: Color(0xFF9A3412),
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                height: 1.3,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => onRetry(),
+            child: const Text('Retry'),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _StatRow extends StatelessWidget {
@@ -245,7 +370,7 @@ class _ClinicInfoCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -253,26 +378,28 @@ class _ClinicInfoCard extends StatelessWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           const Text(
-            'Your clinic',
+            'Clinic',
             style: TextStyle(
               fontWeight: FontWeight.w800,
+              fontSize: 13,
               color: AppColors.ink,
             ),
           ),
-          const SizedBox(height: 10),
-          if (user.facilityName != null && user.facilityName!.trim().isNotEmpty)
+          if (user.facilityName != null &&
+              user.facilityName!.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
             _ClinicInfoRow(
               icon: Icons.local_hospital_outlined,
-              label: 'Facility',
               value: user.facilityName!,
             ),
+          ],
           if (user.wardLabel.isNotEmpty) ...[
-            if (user.facilityName != null) const SizedBox(height: 8),
+            const SizedBox(height: 6),
             _ClinicInfoRow(
               icon: Icons.map_outlined,
-              label: user.wardNames.length > 1 ? 'Wards' : 'Ward',
               value: user.wardLabel,
             ),
           ],
@@ -285,12 +412,10 @@ class _ClinicInfoCard extends StatelessWidget {
 class _ClinicInfoRow extends StatelessWidget {
   const _ClinicInfoRow({
     required this.icon,
-    required this.label,
     required this.value,
   });
 
   final IconData icon;
-  final String label;
   final String value;
 
   @override
@@ -298,30 +423,19 @@ class _ClinicInfoRow extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: AppColors.primary),
-        const SizedBox(width: 10),
+        Icon(icon, size: 15, color: AppColors.primary),
+        const SizedBox(width: 6),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  color: AppColors.muted,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                value,
-                style: const TextStyle(
-                  color: AppColors.ink,
-                  fontWeight: FontWeight.w700,
-                  height: 1.3,
-                ),
-              ),
-            ],
+          child: Text(
+            value,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: AppColors.ink,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              height: 1.25,
+            ),
           ),
         ),
       ],
@@ -414,7 +528,7 @@ class _AdBannerCarouselState extends State<_AdBannerCarousel> {
                 'For you',
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
-                  fontSize: 16,
+                  fontSize: 14.5,
                   color: AppColors.ink,
                 ),
               ),
@@ -591,7 +705,7 @@ class _StatCard extends StatelessWidget {
             value,
             style: const TextStyle(
               fontWeight: FontWeight.w800,
-              fontSize: 18,
+              fontSize: 15,
               color: AppColors.primary,
             ),
           ),
@@ -620,6 +734,13 @@ class _QuickActions extends StatelessWidget {
           label: 'Sickness',
           color: AppColors.primary,
           onTap: () => context.push('/care/sickness'),
+        ),
+      if (user.canViewOutbreaks)
+        _IconAction(
+          icon: Icons.coronavirus_outlined,
+          label: 'Outbreak',
+          color: AppColors.warn,
+          onTap: () => context.push('/outbreaks'),
         ),
       if (user.canMessage || user.isMother || user.isCaregiver)
         _IconAction(
@@ -750,7 +871,7 @@ class _CampaignSection extends StatelessWidget {
                 'Campaigns',
                 style: TextStyle(
                   fontWeight: FontWeight.w800,
-                  fontSize: 16,
+                  fontSize: 14.5,
                   color: AppColors.ink,
                 ),
               ),

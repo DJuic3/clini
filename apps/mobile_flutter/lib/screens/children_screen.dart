@@ -14,18 +14,56 @@ class ChildrenScreen extends StatefulWidget {
   State<ChildrenScreen> createState() => _ChildrenScreenState();
 }
 
-class _ChildrenScreenState extends State<ChildrenScreen> {
+class _ChildrenScreenState extends State<ChildrenScreen>
+    with WidgetsBindingObserver {
   late Future<List<ChildSummary>> _future;
+  DateTime? _lastReloadAt;
 
   @override
   void initState() {
     super.initState();
-    _future = context.read<ApiClient>().listMyChildren();
+    WidgetsBinding.instance.addObserver(this);
+    _future = _loadWithRetry();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !mounted) return;
+    final last = _lastReloadAt;
+    if (last != null &&
+        DateTime.now().difference(last) < const Duration(seconds: 12)) {
+      return;
+    }
+    _reload();
+  }
+
+  Future<List<ChildSummary>> _loadWithRetry() async {
+    final api = context.read<ApiClient>();
+    Object? lastError;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        final children = await api.listMyChildren();
+        _lastReloadAt = DateTime.now();
+        return children;
+      } catch (err) {
+        lastError = err;
+        if (attempt < 2) {
+          await Future<void>.delayed(const Duration(milliseconds: 700));
+        }
+      }
+    }
+    throw lastError ?? Exception('Could not load children');
   }
 
   Future<void> _reload() async {
     setState(() {
-      _future = context.read<ApiClient>().listMyChildren();
+      _future = _loadWithRetry();
     });
     await _future;
   }
@@ -88,7 +126,7 @@ class _ChildrenScreenState extends State<ChildrenScreen> {
                       'No child linked yet',
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
-                        fontSize: 18,
+                        fontSize: 15,
                         color: AppColors.ink,
                       ),
                     ),
@@ -316,7 +354,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                                           style: const TextStyle(
                                             color: Colors.white,
                                             fontWeight: FontWeight.w900,
-                                            fontSize: 24,
+                                            fontSize: 18,
                                             height: 1.15,
                                           ),
                                         ),
@@ -921,7 +959,7 @@ class _MeasureCard extends StatelessWidget {
             value,
             style: const TextStyle(
               fontWeight: FontWeight.w900,
-              fontSize: 18,
+              fontSize: 15,
               color: AppColors.ink,
             ),
           ),

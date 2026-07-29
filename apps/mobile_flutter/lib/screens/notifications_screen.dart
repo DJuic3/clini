@@ -303,7 +303,10 @@ Future<void> showSosConfirmDialog(BuildContext context) async {
 }
 
 class SosButton extends StatelessWidget {
-  const SosButton({super.key});
+  const SosButton({super.key, this.compact = false});
+
+  /// Narrow vertical layout for sitting beside another home card.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -313,6 +316,7 @@ class SosButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(20),
         onTap: () => showSosConfirmDialog(context),
         child: Ink(
+          width: double.infinity,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
             gradient: const LinearGradient(
@@ -326,39 +330,49 @@ class SosButton extends StatelessWidget {
               ),
             ],
           ),
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-            child: Row(
-              children: [
-                Icon(Icons.sos_rounded, color: Colors.white, size: 34),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Column(
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 12 : 14,
+              vertical: compact ? 12 : 14,
+            ),
+            child: compact
+                ? const Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
+                      Icon(
+                        Icons.emergency_rounded,
+                        color: Colors.white,
+                        size: 26,
+                      ),
+                      SizedBox(height: 8),
                       Text(
-                        'SOS Emergency',
+                        'SOS',
                         style: TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w900,
-                          fontSize: 17,
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        'Alert caregiver and clinic right now',
-                        style: TextStyle(
-                          color: Colors.white,
                           fontSize: 13,
-                          height: 1.3,
                         ),
                       ),
                     ],
+                  )
+                : const Row(
+                    children: [
+                      Icon(Icons.emergency_rounded, color: Colors.white, size: 28),
+                      SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'SOS',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                      Icon(Icons.chevron_right, color: Colors.white, size: 20),
+                    ],
                   ),
-                ),
-                Icon(Icons.chevron_right, color: Colors.white),
-              ],
-            ),
           ),
         ),
       ),

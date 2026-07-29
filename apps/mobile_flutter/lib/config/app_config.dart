@@ -31,15 +31,18 @@ class AppConfig {
   static const serverHost = '64.23.132.106';
   static const serverPort = 82;
   static const _selectedServerKey = 'clini_voice_selected_server';
+  static const resolvedApiBaseKey = 'clini_voice_resolved_api_base';
 
   static const productionApiBaseUrl =
       'http://$serverHost:$serverPort/backend';
 
   static const apiBaseUrlOverride = String.fromEnvironment('API_BASE_URL');
 
+  /// Your Mac/PC Wi‑Fi IP (physical phones cannot use 127.0.0.1).
+  /// Update when DHCP changes, or pass `--dart-define=LOCAL_API_HOST=x.x.x.x`.
   static const localApiHost = String.fromEnvironment(
     'LOCAL_API_HOST',
-    defaultValue: '10.251.82.27',
+    defaultValue: '192.168.88.241',
   );
 
   static String? _resolvedApiBaseUrl;
@@ -63,19 +66,22 @@ class AppConfig {
   }
 
   static List<String> get localBaseCandidates {
-    final list = <String>[
-      'http://127.0.0.1:4000',
-      'http://localhost:4000',
-    ];
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      list.add('http://10.0.2.2:4000');
-    }
+    // Prefer the LAN host first: on a real phone, 127.0.0.1 is the phone itself.
+    final list = <String>[];
     if (localApiHost.isNotEmpty &&
         localApiHost != '127.0.0.1' &&
         localApiHost != 'localhost') {
       list.add('http://$localApiHost:4000');
       list.add('http://$localApiHost:82/backend');
     }
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      // Android emulator → host machine loopback
+      list.add('http://10.0.2.2:4000');
+    }
+    list.addAll([
+      'http://127.0.0.1:4000',
+      'http://localhost:4000',
+    ]);
     return list;
   }
 
@@ -127,6 +133,14 @@ class AppConfig {
     } else {
       _selectedServerId = _prefs?.getString(_selectedServerKey) ?? 'auto';
     }
+    final cached = _prefs?.getString(resolvedApiBaseKey);
+    if (cached != null && cached.isNotEmpty) {
+      _resolvedApiBaseUrl = cached;
+    }
+  }
+
+  static Future<void> _persistResolvedApiBase(String base) async {
+    await _prefs?.setString(resolvedApiBaseKey, base);
   }
 
   static Future<void> setSelectedServerId(String id) async {
@@ -139,34 +153,47 @@ class AppConfig {
   }
 
   /// Resolve the active base URL for the selected server option.
+  ///
+  /// Cached URLs are re-checked on each cold start so a dead local IP does not
+  /// leave the app "signed in" against an unreachable host.
   static Future<String> resolveApiBaseUrl({http.Client? client}) async {
-    if (_resolvedApiBaseUrl != null) return _resolvedApiBaseUrl!;
-
-    final option = selectedServer;
     final httpClient = client ?? http.Client();
     final ownedClient = client == null;
     try {
+      if (_resolvedApiBaseUrl != null) {
+        if (await _isReachable(httpClient, _resolvedApiBaseUrl!)) {
+          return _resolvedApiBaseUrl!;
+        }
+        debugPrint(
+          'CliniVoice cached API unreachable: $_resolvedApiBaseUrl — re-probing',
+        );
+        _resolvedApiBaseUrl = null;
+      }
+
+      final option = selectedServer;
       for (final base in option.baseUrls) {
         if (await _isReachable(httpClient, base)) {
           _resolvedApiBaseUrl = base;
+          await _persistResolvedApiBase(base);
           debugPrint('CliniVoice API [${option.id}]: $base');
           return base;
         }
       }
+
+      // Fallbacks when nothing answered health checks.
+      if (option.id == 'local') {
+        _resolvedApiBaseUrl = option.baseUrls.first;
+      } else if (option.id == 'production' || option.id == 'override') {
+        _resolvedApiBaseUrl = option.baseUrls.first;
+      } else {
+        _resolvedApiBaseUrl = productionApiBaseUrl;
+      }
+      await _persistResolvedApiBase(_resolvedApiBaseUrl!);
+      debugPrint('CliniVoice API [${option.id}] fallback: $_resolvedApiBaseUrl');
+      return _resolvedApiBaseUrl!;
     } finally {
       if (ownedClient) httpClient.close();
     }
-
-    // Fallbacks when nothing answered health checks.
-    if (option.id == 'local') {
-      _resolvedApiBaseUrl = option.baseUrls.first;
-    } else if (option.id == 'production' || option.id == 'override') {
-      _resolvedApiBaseUrl = option.baseUrls.first;
-    } else {
-      _resolvedApiBaseUrl = productionApiBaseUrl;
-    }
-    debugPrint('CliniVoice API [${option.id}] fallback: $_resolvedApiBaseUrl');
-    return _resolvedApiBaseUrl!;
   }
 
   /// Switch server and re-resolve the base URL.
@@ -178,9 +205,10 @@ class AppConfig {
   static Future<bool> _isReachable(http.Client client, String baseUrl) async {
     try {
       final uri = Uri.parse('$baseUrl/health');
-      final response = await client
-          .get(uri)
-          .timeout(const Duration(milliseconds: 1500));
+      final isCloud = baseUrl.contains(serverHost);
+      final response = await client.get(uri).timeout(
+            Duration(milliseconds: isCloud ? 3500 : 1800),
+          );
       return response.statusCode >= 200 && response.statusCode < 500;
     } catch (_) {
       return false;
