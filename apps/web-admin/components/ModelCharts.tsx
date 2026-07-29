@@ -18,17 +18,19 @@ import {
 } from 'recharts';
 import type { FlRound, ModelType, ModelVersion } from '@/lib/admin-resources';
 
-const PIE_COLORS = ['#0f766e', '#c45c26', '#0369a1', '#b54708'];
+const PIE_COLORS = ['#0f766e', '#c45c26', '#0369a1', '#b54708', '#7c3aed'];
 const TYPE_COLORS: Record<string, string> = {
   risk: '#0f766e',
   nlp: '#0369a1',
   embedding: '#c45c26',
+  outbreak: '#b54708',
 };
 
 const TYPE_LABELS: Record<ModelType, string> = {
   risk: 'Risk scoring',
   nlp: 'Symptom language',
   embedding: 'Guidance matching',
+  outbreak: 'Outbreak early warning',
 };
 
 function parseMetrics(value: FlRound['metricsJson']) {
