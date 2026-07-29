@@ -13,6 +13,7 @@ import 'screens/outbreaks_screen.dart';
 import 'screens/patients_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/result_screen.dart';
+import 'screens/suggestion_box_screen.dart';
 import 'screens/shell_screen.dart';
 import 'screens/triage_screen.dart';
 import 'screens/ward_detail_screen.dart';
@@ -144,6 +145,10 @@ GoRouter createRouter(AuthController auth) {
       GoRoute(
         path: '/notifications',
         builder: (context, state) => const NotificationsScreen(),
+      ),
+      GoRoute(
+        path: '/suggestions',
+        builder: (context, state) => const SuggestionBoxScreen(),
       ),
       GoRoute(
         path: '/campaigns',

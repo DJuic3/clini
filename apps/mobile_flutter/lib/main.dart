@@ -47,7 +47,7 @@ Future<void> main() async {
     inbox: inbox,
     prefs: prefs,
     toasts: toasts,
-    navigate: (location) => router.go(location),
+    navigate: (location) => router.push(location),
   );
 
   LocalNotificationService.instance.onTap = delivery.openFromPayload;

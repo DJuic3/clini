@@ -17,10 +17,10 @@ class PlaygroundScreen extends StatefulWidget {
 
 class _PlaygroundScreenState extends State<PlaygroundScreen> {
   static const _samples = [
-    'What causes fever in children under 5?',
-    'How to store ORS sachets safely',
-    'Signs of dehydration in babies',
-    'When should a pregnant woman go to clinic?',
+    'fever in children under 5',
+    'dehydration in babies',
+    'ORS sachets',
+    'bleeding in pregnancy',
   ];
 
   final _query = TextEditingController();
@@ -61,12 +61,43 @@ class _PlaygroundScreenState extends State<PlaygroundScreen> {
     }
   }
 
+  IconData _iconForSection(String key) {
+    switch (key) {
+      case 'causes':
+        return Icons.biotech_outlined;
+      case 'medications':
+        return Icons.medication_outlined;
+      case 'care':
+        return Icons.home_outlined;
+      case 'urgent':
+        return Icons.emergency_outlined;
+      default:
+        return Icons.info_outline_rounded;
+    }
+  }
+
+  Color _toneForSection(String key) {
+    switch (key) {
+      case 'causes':
+        return const Color(0xFF0369A1);
+      case 'medications':
+        return const Color(0xFF0F766E);
+      case 'care':
+        return const Color(0xFF7C3AED);
+      case 'urgent':
+        return AppColors.danger;
+      default:
+        return AppColors.primary;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final result = _result;
+    final sections = result?.sections ?? const <PlaygroundSection>[];
 
     return Scaffold(
-      appBar: brandAppBar('Playground'),
+      appBar: brandAppBar(context, 'Playground'),
       body: Stack(
         children: [
           ListView(
@@ -128,15 +159,40 @@ class _PlaygroundScreenState extends State<PlaygroundScreen> {
               ],
               if (result != null) ...[
                 const SizedBox(height: 18),
-                _ResultCard(body: result.answer),
+                const Text(
+                  'CliniVoice AI Says',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (sections.isEmpty)
+                  _SectionCard(
+                    title: 'About this',
+                    body: result.answer,
+                    icon: Icons.info_outline_rounded,
+                    tone: AppColors.primary,
+                  )
+                else
+                  for (final section in sections) ...[
+                    _SectionCard(
+                      title: section.title,
+                      body: section.body,
+                      icon: _iconForSection(section.key),
+                      tone: _toneForSection(section.key),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
               ],
             ],
           ),
           if (_loading)
-            const Positioned(
-              top: 8,
-              right: 12,
-              child: CliniVoiceSearchLoader(size: 108),
+            const Positioned.fill(
+              child: Center(
+                child: CliniVoiceSearchLoader(size: 140),
+              ),
             ),
         ],
       ),
@@ -144,10 +200,18 @@ class _PlaygroundScreenState extends State<PlaygroundScreen> {
   }
 }
 
-class _ResultCard extends StatelessWidget {
-  const _ResultCard({required this.body});
+class _SectionCard extends StatelessWidget {
+  const _SectionCard({
+    required this.title,
+    required this.body,
+    required this.icon,
+    required this.tone,
+  });
 
+  final String title;
   final String body;
+  final IconData icon;
+  final Color tone;
 
   @override
   Widget build(BuildContext context) {
@@ -155,22 +219,30 @@ class _ResultCard extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.06),
+        color: tone.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.22)),
+        border: Border.all(color: tone.withValues(alpha: 0.22)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'CliniVoice AI Says',
-            style: TextStyle(
-              color: AppColors.primary,
-              fontWeight: FontWeight.w800,
-              fontSize: 12.5,
-            ),
+          Row(
+            children: [
+              Icon(icon, size: 18, color: tone),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    color: tone,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Text(body, style: const TextStyle(height: 1.45, fontSize: 13.5)),
         ],
       ),

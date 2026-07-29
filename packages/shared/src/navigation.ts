@@ -147,6 +147,16 @@ export const APP_NAV_ITEMS: NavItem[] = [
     icon: 'notifications',
   },
   {
+    id: 'suggestions',
+    href: '/suggestions',
+    label: 'Suggestions',
+    description: 'Ideas and feedback from mobile users',
+    permissions: ['pilot:read', 'user:manage'],
+    permissionMode: 'any',
+    section: 'clinical',
+    icon: 'ai',
+  },
+  {
     id: 'care-chat',
     href: '/care-chat',
     label: 'Care chat',

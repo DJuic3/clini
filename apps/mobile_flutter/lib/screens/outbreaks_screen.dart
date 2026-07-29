@@ -37,7 +37,7 @@ class _OutbreaksScreenState extends State<OutbreaksScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.canvas,
-      appBar: brandAppBar('Outbreak early warning'),
+      appBar: brandAppBar(context, 'Outbreak early warning'),
       body: RefreshIndicator(
         color: AppColors.primary,
         onRefresh: _reload,

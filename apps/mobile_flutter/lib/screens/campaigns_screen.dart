@@ -38,7 +38,7 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: brandAppBar('Campaigns'),
+      appBar: brandAppBar(context, 'Campaigns'),
       body: RefreshIndicator(
         onRefresh: _reload,
         child: FutureBuilder<List<Campaign>>(

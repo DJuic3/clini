@@ -213,9 +213,37 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-PreferredSizeWidget brandAppBar(String title, {List<Widget>? actions}) {
+PreferredSizeWidget brandAppBar(
+  BuildContext context,
+  String title, {
+  List<Widget>? actions,
+}) {
+  final matched = GoRouterState.of(context).matchedLocation;
+  const shellRoots = <String>{
+    '/home',
+    '/children',
+    '/chat',
+    '/care',
+    '/profile',
+  };
+  final showBack = context.canPop() || !shellRoots.contains(matched);
+
   return AppBar(
-    titleSpacing: 16,
+    automaticallyImplyLeading: false,
+    leading: showBack
+        ? IconButton(
+            tooltip: 'Back',
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: () {
+              if (context.canPop()) {
+                context.pop();
+              } else {
+                context.go('/home');
+              }
+            },
+          )
+        : null,
+    titleSpacing: showBack ? 0 : 16,
     title: Row(
       children: [
         const BrandLogo(size: 32, showShadow: false, padding: 3),

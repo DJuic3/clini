@@ -6,9 +6,16 @@ export type PlaygroundSource = {
   snippet: string;
 };
 
+export type PlaygroundSection = {
+  key: string;
+  title: string;
+  body: string;
+};
+
 export type PlaygroundSearchResult = {
   query: string;
   answer: string;
+  sections: PlaygroundSection[];
   sources: PlaygroundSource[];
   provider: string;
 };
@@ -103,13 +110,122 @@ function synthesizeAnswer(query: string, hits: RawHit[]) {
   }
 
   const parts = hits
-    .slice(0, 3)
+    .slice(0, 2)
     .map((hit) => hit.snippet || hit.title)
-    .map((text) => cleanText(text, 500))
+    .map((text) => cleanText(text, 420))
     .filter(Boolean);
 
-  // Prefer a single continuous answer; join extras as follow-on sentences.
   return parts.join(' ');
+}
+
+function significantTerms(query: string) {
+  const stop = new Set([
+    'a',
+    'an',
+    'the',
+    'of',
+    'for',
+    'to',
+    'in',
+    'on',
+    'and',
+    'or',
+    'with',
+    'what',
+    'when',
+    'how',
+    'why',
+    'is',
+    'are',
+    'my',
+    'me',
+    'i',
+    'about',
+  ]);
+  return query
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .map((term) => term.trim())
+    .filter((term) => term.length > 2 && !stop.has(term));
+}
+
+function isRelevantToQuery(query: string, hit: RawHit) {
+  const terms = significantTerms(query);
+  if (terms.length === 0) return true;
+  const haystack = `${hit.title} ${hit.snippet}`.toLowerCase();
+  const matches = terms.filter((term) => haystack.includes(term)).length;
+  // Keep results that share at least one strong term, or half of the terms.
+  return matches >= 1 && matches >= Math.min(2, Math.ceil(terms.length / 2));
+}
+
+function bodyFromHits(hits: RawHit[], max = 2) {
+  return hits
+    .slice(0, max)
+    .map((hit) => cleanText(hit.snippet || hit.title, 420))
+    .filter(Boolean)
+    .join(' ');
+}
+
+const CATEGORY_DEFS = [
+  {
+    key: 'overview',
+    title: 'About this',
+    buildQuery: (q: string) => `${q} symptoms meaning`,
+  },
+  {
+    key: 'causes',
+    title: 'What may cause this',
+    buildQuery: (q: string) => `${q} causes risk factors`,
+  },
+  {
+    key: 'medications',
+    title: 'Medications to take',
+    buildQuery: (q: string) => `${q} treatment medication dosage`,
+  },
+  {
+    key: 'care',
+    title: 'What you can do',
+    buildQuery: (q: string) => `${q} home care fluids rest`,
+  },
+  {
+    key: 'urgent',
+    title: 'When to get help',
+    buildQuery: (q: string) => `${q} danger signs see a doctor clinic`,
+  },
+] as const;
+
+function classifyHitCategory(hit: RawHit): string {
+  const text = `${hit.title} ${hit.snippet}`.toLowerCase();
+  if (
+    /\b(medication|medicine|drug|dose|paracetamol|ibuprofen|antibiotic|ors|treatment|therapy|tablet|syrup)\b/.test(
+      text,
+    )
+  ) {
+    return 'medications';
+  }
+  if (
+    /\b(cause|caused by|due to|trigger|risk factor|infection|virus|bacteria)\b/.test(
+      text,
+    )
+  ) {
+    return 'causes';
+  }
+  if (
+    /\b(emergency|urgent|seek (care|help)|see a (doctor|clinician)|go to (hospital|clinic)|danger sign|red flag|call)\b/.test(
+      text,
+    )
+  ) {
+    return 'urgent';
+  }
+  if (
+    /\b(home care|self[- ]care|rest|fluids|hydrate|breastfeed|cool|monitor|manage)\b/.test(
+      text,
+    )
+  ) {
+    return 'care';
+  }
+  return 'overview';
 }
 
 async function searchTavily(query: string): Promise<RawHit[] | null> {
@@ -258,12 +374,12 @@ async function searchDuckDuckGo(query: string): Promise<RawHit[]> {
   return hits;
 }
 
-async function searchWikipedia(query: string): Promise<RawHit[]> {
+async function searchWikipedia(query: string, limit = 5): Promise<RawHit[]> {
   const searchUrl = new URL('https://en.wikipedia.org/w/api.php');
   searchUrl.searchParams.set('action', 'query');
   searchUrl.searchParams.set('list', 'search');
   searchUrl.searchParams.set('srsearch', query);
-  searchUrl.searchParams.set('srlimit', '5');
+  searchUrl.searchParams.set('srlimit', String(Math.max(3, limit)));
   searchUrl.searchParams.set('format', 'json');
   searchUrl.searchParams.set('origin', '*');
 
@@ -284,7 +400,7 @@ async function searchWikipedia(query: string): Promise<RawHit[]> {
   if (pages.length === 0) return [];
 
   const hits: RawHit[] = [];
-  for (const page of pages.slice(0, 6)) {
+  for (const page of pages.slice(0, limit)) {
     const title = cleanText(page.title, 140);
     if (!title) continue;
 
@@ -341,20 +457,91 @@ async function searchWikipedia(query: string): Promise<RawHit[]> {
   return hits.filter((hit) => hit.snippet);
 }
 
-function dedupeHits(hits: RawHit[]) {
+function dedupeHits(hits: RawHit[], limit = 6) {
   const seen = new Set<string>();
   const ordered = [...hits]
     .filter((hit) => !isEntertainmentHit(hit))
     .sort((a, b) => (b.score || 0) - (a.score || 0));
   const unique: RawHit[] = [];
   for (const hit of ordered) {
-    const key = hit.url.toLowerCase();
-    if (!key || seen.has(key)) continue;
+    const key = `${hit.url.toLowerCase()}::${hit.snippet.slice(0, 80).toLowerCase()}`;
+    if (!hit.url || seen.has(key)) continue;
     seen.add(key);
     unique.push(hit);
-    if (unique.length >= 6) break;
+    if (unique.length >= limit) break;
   }
   return unique;
+}
+
+async function gatherOpenWebHits(query: string): Promise<{
+  hits: RawHit[];
+  provider: string;
+}> {
+  try {
+    const tavily = await searchTavily(query);
+    if (tavily && tavily.length > 0) {
+      return { hits: dedupeHits(tavily, 4), provider: 'tavily' };
+    }
+  } catch (err) {
+    console.warn('Playground Tavily search failed:', err);
+  }
+
+  try {
+    const brave = await searchBrave(query);
+    if (brave && brave.length > 0) {
+      return { hits: dedupeHits(brave, 4), provider: 'brave' };
+    }
+  } catch (err) {
+    console.warn('Playground Brave search failed:', err);
+  }
+
+  const [wiki, ddg] = await Promise.all([
+    searchWikipedia(query, 2).catch((err) => {
+      console.warn('Playground Wikipedia search failed:', err);
+      return [] as RawHit[];
+    }),
+    searchDuckDuckGo(query).catch((err) => {
+      console.warn('Playground DuckDuckGo search failed:', err);
+      return [] as RawHit[];
+    }),
+  ]);
+
+  return {
+    hits: dedupeHits([...wiki, ...ddg], 4),
+    provider: 'wikipedia+duckduckgo',
+  };
+}
+
+function buildSections(
+  query: string,
+  byKey: Record<string, RawHit[]>,
+): PlaygroundSection[] {
+  const sections: PlaygroundSection[] = [];
+
+  for (const def of CATEGORY_DEFS) {
+    const hits = (byKey[def.key] || []).filter((hit) =>
+      isRelevantToQuery(query, hit),
+    );
+    const body = bodyFromHits(hits, 2);
+    if (!body) continue;
+    sections.push({
+      key: def.key,
+      title: def.title,
+      body,
+    });
+  }
+
+  if (sections.length === 0) {
+    sections.push({
+      key: 'overview',
+      title: 'About this',
+      body:
+        `I could not find a clear categorized answer for “${query}”. ` +
+        'Try different wording, or check your connection and search again.',
+    });
+  }
+
+  return sections;
 }
 
 export async function searchPlayground(query: string): Promise<PlaygroundSearchResult> {
@@ -363,66 +550,58 @@ export async function searchPlayground(query: string): Promise<PlaygroundSearchR
     throw new Error('Search query is required');
   }
 
-  // Prefer configured search providers when available.
-  try {
-    const tavily = await searchTavily(q);
-    if (tavily && tavily.length > 0) {
-      const sources = dedupeHits(tavily).map(({ title, url, snippet }) => ({
-        title,
-        url,
-        snippet,
-      }));
+  const categoryResults = await Promise.all(
+    CATEGORY_DEFS.map(async (def) => {
+      const result = await gatherOpenWebHits(def.buildQuery(q));
+      const relevant = result.hits.filter((hit) => isRelevantToQuery(q, hit));
       return {
-        query: q,
-        answer: synthesizeAnswer(q, sources),
-        sources,
-        provider: 'tavily',
+        def,
+        provider: result.provider,
+        hits: relevant.length > 0 ? relevant : result.hits.slice(0, 1),
       };
-    }
-  } catch (err) {
-    console.warn('Playground Tavily search failed:', err);
+    }),
+  );
+
+  const byKey: Record<string, RawHit[]> = {};
+  const allHits: RawHit[] = [];
+  const providers = new Set<string>();
+
+  for (const row of categoryResults) {
+    providers.add(row.provider);
+    byKey[row.def.key] = row.hits.filter((hit) => isRelevantToQuery(q, hit));
+    allHits.push(...row.hits);
   }
 
-  try {
-    const brave = await searchBrave(q);
-    if (brave && brave.length > 0) {
-      const sources = dedupeHits(brave).map(({ title, url, snippet }) => ({
-        title,
-        url,
-        snippet,
-      }));
-      return {
-        query: q,
-        answer: synthesizeAnswer(q, sources),
-        sources,
-        provider: 'brave',
-      };
+  // Also bucket leftover general hits into best-fit categories.
+  for (const hit of allHits) {
+    if (!isRelevantToQuery(q, hit)) continue;
+    const key = classifyHitCategory(hit);
+    const existing = byKey[key] || [];
+    if (!existing.some((item) => item.url === hit.url && item.snippet === hit.snippet)) {
+      byKey[key] = dedupeHits([...existing, hit], 3);
     }
-  } catch (err) {
-    console.warn('Playground Brave search failed:', err);
   }
 
-  const [wiki, ddg] = await Promise.all([
-    searchWikipedia(q).catch((err) => {
-      console.warn('Playground Wikipedia search failed:', err);
-      return [] as RawHit[];
-    }),
-    searchDuckDuckGo(q).catch((err) => {
-      console.warn('Playground DuckDuckGo search failed:', err);
-      return [] as RawHit[];
-    }),
-  ]);
-
-  const sources = dedupeHits([...wiki, ...ddg]).map(({ title, url, snippet }) => ({
-    title,
-    url,
-    snippet,
-  }));
+  const sections = buildSections(q, byKey);
+  const overview =
+    sections.find((section) => section.key === 'overview')?.body ||
+    synthesizeAnswer(
+      q,
+      dedupeHits(allHits.filter((hit) => isRelevantToQuery(q, hit)), 3),
+    );
 
   return {
     query: q,
-    answer: synthesizeAnswer(q, sources),
-    sources,
-    provider: 'wikipedia+duckduckgo',
+    answer: overview,
+    sections,
+    sources: dedupeHits(
+      allHits.filter((hit) => isRelevantToQuery(q, hit)),
+      8,
+    ).map(({ title, url, snippet }) => ({
+      title,
+      url,
+      snippet,
+    })),
+    provider: Array.from(providers).join('+') || 'wikipedia+duckduckgo',
   };
 }

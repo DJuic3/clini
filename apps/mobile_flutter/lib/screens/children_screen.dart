@@ -71,7 +71,7 @@ class _ChildrenScreenState extends State<ChildrenScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: brandAppBar('My children'),
+      appBar: brandAppBar(context, 'My children'),
       body: FutureBuilder<List<ChildSummary>>(
         future: _future,
         builder: (context, snapshot) {

@@ -141,8 +141,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (user == null) return const SizedBox.shrink();
 
     return Scaffold(
-      appBar: brandAppBar(
-        'CliniVoice AI',
+      appBar: brandAppBar(context, 'CliniVoice AI',
         actions: const [
           NotificationBellButton(),
         ],

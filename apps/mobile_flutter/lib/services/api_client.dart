@@ -768,4 +768,19 @@ class ApiClient {
     );
     return PlaygroundSearchResult.fromJson(data);
   }
+
+  Future<int> submitSuggestion({
+    required String message,
+    String category = 'improvement',
+  }) async {
+    final data = await request(
+      '/suggestions',
+      method: 'POST',
+      body: {
+        'message': message.trim(),
+        'category': category,
+      },
+    );
+    return (data['suggestionId'] as num?)?.toInt() ?? 0;
+  }
 }

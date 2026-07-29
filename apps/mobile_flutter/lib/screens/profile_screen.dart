@@ -40,7 +40,7 @@ class ProfileScreen extends StatelessWidget {
     if (user == null) return const SizedBox.shrink();
 
     return Scaffold(
-      appBar: brandAppBar('Profile & settings'),
+      appBar: brandAppBar(context, 'Profile & settings'),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
@@ -86,6 +86,12 @@ class ProfileScreen extends StatelessWidget {
                 title: 'Change password',
                 subtitle: 'For web / admin password access',
                 onTap: () => _openChangePassword(context),
+              ),
+              _SettingsTile(
+                icon: Icons.lightbulb_outline_rounded,
+                title: 'Suggestion box',
+                subtitle: 'Send ideas or report problems',
+                onTap: () => context.push('/suggestions'),
               ),
             ],
           ),

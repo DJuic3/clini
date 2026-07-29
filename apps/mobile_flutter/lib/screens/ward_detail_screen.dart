@@ -38,7 +38,7 @@ class _WardDetailScreenState extends State<WardDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: brandAppBar('My ward'),
+      appBar: brandAppBar(context, 'My ward'),
       body: RefreshIndicator(
         onRefresh: _reload,
         child: FutureBuilder<WardOverview>(

@@ -15,7 +15,7 @@ class CareHubScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final user = context.watch<AuthController>().user;
     return Scaffold(
-      appBar: brandAppBar('Care & safety'),
+      appBar: brandAppBar(context, 'Care & safety'),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -70,6 +70,28 @@ class CareHubScreen extends StatelessWidget {
             subtitle: 'Search anything online and get a clear answer',
             tone: const Color(0xFF0369A1),
             onTap: () => context.push('/care/playground'),
+          ),
+          const SizedBox(height: 18),
+          const Text(
+            'Feedback',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 14.5,
+              color: AppColors.ink,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Help improve CliniVoice for mothers and caregivers.',
+            style: TextStyle(color: AppColors.muted, fontSize: 12.5, height: 1.35),
+          ),
+          const SizedBox(height: 10),
+          CareTile(
+            icon: Icons.lightbulb_outline_rounded,
+            title: 'Suggestion box',
+            subtitle: 'Share an idea, bug, or request with the team',
+            tone: const Color(0xFFB54708),
+            onTap: () => context.push('/suggestions'),
           ),
         ],
       ),
