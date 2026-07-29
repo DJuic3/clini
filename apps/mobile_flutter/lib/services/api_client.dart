@@ -340,10 +340,27 @@ class ApiClient {
     String filePath, {
     int? durationMs,
   }) async {
+    return sendCareMedia(
+      conversationId,
+      filePath,
+      fieldName: 'file',
+      durationMs: durationMs,
+      fileName: 'voice-note.m4a',
+    );
+  }
+
+  Future<int> sendCareMedia(
+    int conversationId,
+    String filePath, {
+    String fieldName = 'file',
+    String? fileName,
+    int? durationMs,
+    String? caption,
+  }) async {
     final token = await _session.getToken();
     final request = http.MultipartRequest(
       'POST',
-      _uri('/care/conversations/$conversationId/voice'),
+      _uri('/care/conversations/$conversationId/media'),
     );
     if (token != null && token.isNotEmpty) {
       request.headers['Authorization'] = 'Bearer $token';
@@ -351,15 +368,18 @@ class ApiClient {
     if (durationMs != null && durationMs > 0) {
       request.fields['durationMs'] = '$durationMs';
     }
+    if (caption != null && caption.trim().isNotEmpty) {
+      request.fields['caption'] = caption.trim();
+    }
     request.files.add(
       await http.MultipartFile.fromPath(
-        'audio',
+        fieldName,
         filePath,
-        filename: 'voice-note.m4a',
+        filename: fileName ?? filePath.split('/').last,
       ),
     );
 
-    final streamed = await request.send().timeout(const Duration(seconds: 60));
+    final streamed = await request.send().timeout(const Duration(seconds: 90));
     final response = await http.Response.fromStream(streamed);
     final decoded = response.body.isEmpty
         ? <String, dynamic>{}

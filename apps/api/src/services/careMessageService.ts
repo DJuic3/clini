@@ -202,17 +202,18 @@ export async function listMessages(conversationId: number, afterId?: number) {
       sent_by_user_id: number | null;
       sent_by_name: string | null;
       body: string;
-      message_type: 'text' | 'voice';
+      message_type: 'text' | 'voice' | 'image' | 'file';
       media_path: string | null;
       media_mime: string | null;
+      media_name: string | null;
       duration_ms: number | null;
       created_at: Date;
     }>
   >(
     `SELECT m.id, m.conversation_id, m.sender_user_id, u.full_name AS sender_name,
             m.sent_by_user_id, sb.full_name AS sent_by_name,
-            m.body, m.message_type, m.media_path, m.media_mime, m.duration_ms,
-            m.created_at
+            m.body, m.message_type, m.media_path, m.media_mime, m.media_name,
+            m.duration_ms, m.created_at
      FROM care_messages m
      JOIN users u ON u.id = m.sender_user_id
      LEFT JOIN users sb ON sb.id = m.sent_by_user_id
@@ -231,16 +232,17 @@ export async function getMessageById(messageId: number) {
       conversation_id: number;
       sender_user_id: number;
       body: string;
-      message_type: 'text' | 'voice';
+      message_type: 'text' | 'voice' | 'image' | 'file';
       media_path: string | null;
       media_mime: string | null;
+      media_name: string | null;
       duration_ms: number | null;
       mother_user_id: number;
       caregiver_user_id: number;
     }>
   >(
     `SELECT m.id, m.conversation_id, m.sender_user_id, m.body, m.message_type,
-            m.media_path, m.media_mime, m.duration_ms,
+            m.media_path, m.media_mime, m.media_name, m.duration_ms,
             c.mother_user_id, c.caregiver_user_id
      FROM care_messages m
      JOIN care_conversations c ON c.id = m.conversation_id
@@ -256,17 +258,18 @@ export async function sendMessage(input: {
   senderUserId: number;
   body: string;
   sentByUserId?: number | null;
-  messageType?: 'text' | 'voice';
+  messageType?: 'text' | 'voice' | 'image' | 'file';
   mediaPath?: string | null;
   mediaMime?: string | null;
+  mediaName?: string | null;
   durationMs?: number | null;
 }) {
   const [result] = await pool.query<ResultSetHeader>(
     `INSERT INTO care_messages (
        conversation_id, sender_user_id, sent_by_user_id, body,
-       message_type, media_path, media_mime, duration_ms
+       message_type, media_path, media_mime, media_name, duration_ms
      )
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       input.conversationId,
       input.senderUserId,
@@ -275,6 +278,7 @@ export async function sendMessage(input: {
       input.messageType ?? 'text',
       input.mediaPath ?? null,
       input.mediaMime ?? null,
+      input.mediaName ?? null,
       input.durationMs ?? null,
     ],
   );

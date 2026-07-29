@@ -362,6 +362,8 @@ class CareMessage {
     this.messageType = 'text',
     this.durationMs,
     this.hasMedia = false,
+    this.mediaMime,
+    this.mediaName,
   });
 
   final int id;
@@ -372,8 +374,12 @@ class CareMessage {
   final String messageType;
   final int? durationMs;
   final bool hasMedia;
+  final String? mediaMime;
+  final String? mediaName;
 
   bool get isVoice => messageType == 'voice' && hasMedia;
+  bool get isImage => messageType == 'image' && hasMedia;
+  bool get isFile => messageType == 'file' && hasMedia;
 
   factory CareMessage.fromJson(Map<String, dynamic> json) {
     return CareMessage(
@@ -385,6 +391,8 @@ class CareMessage {
       messageType: json['messageType'] as String? ?? 'text',
       durationMs: (json['durationMs'] as num?)?.toInt(),
       hasMedia: json['hasMedia'] as bool? ?? false,
+      mediaMime: json['mediaMime'] as String?,
+      mediaName: json['mediaName'] as String?,
     );
   }
 }

@@ -1,8 +1,8 @@
 import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'crypto';
-import multer from 'multer';
-import { Router } from 'express';
+import multer, { type FileFilterCallback } from 'multer';
+import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
 import { authenticate, requirePermissions } from '../middleware/auth';
 import {
@@ -28,32 +28,97 @@ const router = Router();
 router.use(authenticate);
 router.use(requirePermissions('message:use'));
 
-const uploadsRoot = path.resolve(__dirname, '../../uploads/care-voice');
+const uploadsRoot = path.resolve(__dirname, '../../uploads/care-media');
+const legacyVoiceRoot = path.resolve(__dirname, '../../uploads/care-voice');
 fs.mkdirSync(uploadsRoot, { recursive: true });
+fs.mkdirSync(legacyVoiceRoot, { recursive: true });
 
-const voiceUpload = multer({
+type UploadedRequest = Request & { file?: Express.Multer.File };
+type CareMediaType = 'voice' | 'image' | 'file';
+
+const ALLOWED_AUDIO_EXT = ['.m4a', '.aac', '.mp3', '.wav', '.webm', '.ogg', '.caf'];
+const ALLOWED_IMAGE_EXT = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.heic'];
+const ALLOWED_FILE_EXT = [
+  ...ALLOWED_AUDIO_EXT,
+  ...ALLOWED_IMAGE_EXT,
+  '.pdf',
+  '.doc',
+  '.docx',
+  '.txt',
+  '.csv',
+  '.xls',
+  '.xlsx',
+  '.ppt',
+  '.pptx',
+  '.zip',
+];
+
+function detectMediaType(mime: string, originalName: string): CareMediaType {
+  if (mime.startsWith('audio/')) return 'voice';
+  if (mime.startsWith('image/')) return 'image';
+  const ext = path.extname(originalName || '').toLowerCase();
+  if (ALLOWED_AUDIO_EXT.includes(ext)) return 'voice';
+  if (ALLOWED_IMAGE_EXT.includes(ext)) return 'image';
+  return 'file';
+}
+
+function safeUploadExt(originalName: string, mime: string, mediaType: CareMediaType) {
+  const ext = path.extname(originalName || '').toLowerCase();
+  if (ALLOWED_FILE_EXT.includes(ext)) return ext;
+  if (mediaType === 'voice') return '.m4a';
+  if (mediaType === 'image') {
+    if (mime.includes('png')) return '.png';
+    if (mime.includes('webp')) return '.webp';
+    if (mime.includes('gif')) return '.gif';
+    return '.jpg';
+  }
+  return '.bin';
+}
+
+const mediaUpload = multer({
   storage: multer.diskStorage({
-    destination: (_req, _file, cb) => {
+    destination: (
+      _req: Request,
+      _file: Express.Multer.File,
+      cb: (error: Error | null, destination: string) => void,
+    ) => {
       cb(null, uploadsRoot);
     },
-    filename: (_req, file, cb) => {
-      const ext = path.extname(file.originalname || '').toLowerCase() || '.m4a';
-      const safeExt = ['.m4a', '.aac', '.mp3', '.wav', '.webm', '.ogg', '.caf'].includes(ext)
-        ? ext
-        : '.m4a';
-      cb(null, `${randomUUID()}${safeExt}`);
+    filename: (
+      _req: Request,
+      file: Express.Multer.File,
+      cb: (error: Error | null, filename: string) => void,
+    ) => {
+      const mediaType = detectMediaType(file.mimetype || '', file.originalname || '');
+      const ext = safeUploadExt(file.originalname || '', file.mimetype || '', mediaType);
+      cb(null, `${randomUUID()}${ext}`);
     },
   }),
-  limits: { fileSize: 12 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    if (
-      file.mimetype.startsWith('audio/') ||
-      file.mimetype === 'application/octet-stream'
-    ) {
+  limits: { fileSize: 20 * 1024 * 1024 },
+  fileFilter: (
+    _req: Request,
+    file: Express.Multer.File,
+    cb: FileFilterCallback,
+  ) => {
+    const mime = file.mimetype || '';
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const ok =
+      mime.startsWith('audio/') ||
+      mime.startsWith('image/') ||
+      mime === 'application/pdf' ||
+      mime === 'application/octet-stream' ||
+      mime.startsWith('text/') ||
+      mime.includes('officedocument') ||
+      mime.includes('msword') ||
+      mime.includes('excel') ||
+      mime.includes('powerpoint') ||
+      mime === 'application/zip' ||
+      ALLOWED_FILE_EXT.includes(ext);
+    if (ok) {
       cb(null, true);
       return;
     }
-    cb(new Error('Only audio files are allowed'));
+    cb(new Error('Unsupported attachment type'));
   },
 });
 
@@ -75,6 +140,72 @@ function formatDurationLabel(durationMs: number | null | undefined) {
   const mins = Math.floor(totalSec / 60);
   const secs = String(totalSec % 60).padStart(2, '0');
   return `Voice note (${mins}:${secs})`;
+}
+
+function mediaPreviewBody(input: {
+  mediaType: CareMediaType;
+  originalName: string;
+  durationMs: number | null;
+  caption?: string | null;
+}) {
+  const caption = input.caption?.trim();
+  if (caption) return caption.slice(0, 4000);
+  if (input.mediaType === 'voice') return formatDurationLabel(input.durationMs);
+  if (input.mediaType === 'image') return 'Photo';
+  return input.originalName?.trim() || 'Attachment';
+}
+
+async function assertCanSend(
+  req: Request,
+  conversationId: number,
+): Promise<
+  | {
+      ok: true;
+      conversation: NonNullable<Awaited<ReturnType<typeof getConversationById>>>;
+      asClinic: boolean;
+    }
+  | { ok: false; status: number; error: string }
+> {
+  const conversation = await getConversationById(conversationId);
+  if (!conversation) {
+    return { ok: false, status: 404, error: 'Conversation not found' };
+  }
+  const isParticipant =
+    conversation.mother_user_id === req.user!.id ||
+    conversation.caregiver_user_id === req.user!.id;
+  const asClinic = canManageUsers(req) && !isParticipant;
+  if (!isParticipant && !canManageUsers(req)) {
+    return { ok: false, status: 403, error: 'Not allowed to send in this conversation' };
+  }
+  return { ok: true, conversation, asClinic };
+}
+
+async function notifyCareMessage(input: {
+  conversation: NonNullable<Awaited<ReturnType<typeof getConversationById>>>;
+  senderUserId: number;
+  asClinic: boolean;
+  title: string;
+  message: string;
+  conversationId: number;
+}) {
+  const notifyIds = input.asClinic
+    ? [input.conversation.mother_user_id, input.conversation.caregiver_user_id]
+    : [
+        input.senderUserId === input.conversation.mother_user_id
+          ? input.conversation.caregiver_user_id
+          : input.conversation.mother_user_id,
+      ];
+  for (const userId of notifyIds) {
+    await createNotification({
+      userId,
+      type: 'care_message',
+      title: input.title,
+      message: input.message.slice(0, 140),
+      resourceType: 'care_conversation',
+      resourceId: input.conversationId,
+      severity: 'info',
+    });
+  }
 }
 
 router.get('/partners', async (req, res) => {
@@ -233,6 +364,7 @@ router.get('/conversations/:id/messages', async (req, res) => {
       body: m.body,
       messageType: m.message_type || 'text',
       mediaMime: m.media_mime,
+      mediaName: m.media_name,
       durationMs: m.duration_ms,
       hasMedia: Boolean(m.media_path),
       createdAt: m.created_at,
@@ -316,33 +448,130 @@ router.post('/conversations/:id/messages', async (req, res) => {
 });
 
 router.post(
-  '/conversations/:id/voice',
-  (req, res, next) => {
-    voiceUpload.single('audio')(req, res, (err) => {
+  '/conversations/:id/media',
+  (req: Request, res: Response, next: NextFunction) => {
+    mediaUpload.single('file')(req, res, (err: unknown) => {
       if (err) {
-        return res.status(400).json({ error: err.message || 'Upload failed' });
+        const message = err instanceof Error ? err.message : 'Upload failed';
+        return res.status(400).json({ error: message });
       }
       return next();
     });
   },
-  async (req, res) => {
+  async (req: UploadedRequest, res: Response) => {
     const conversationId = Number(req.params.id);
-    const conversation = await getConversationById(conversationId);
-    if (!conversation) {
+    const access = await assertCanSend(req, conversationId);
+    if (!access.ok) {
       if (req.file?.path) fs.unlink(req.file.path, () => undefined);
-      return res.status(404).json({ error: 'Conversation not found' });
+      return res.status(access.status).json({ error: access.error });
+    }
+    if (!req.file) {
+      return res.status(400).json({ error: 'File is required' });
     }
 
-    const isParticipant =
-      conversation.mother_user_id === req.user!.id ||
-      conversation.caregiver_user_id === req.user!.id;
-    const asClinic = canManageUsers(req) && !isParticipant;
+    const mediaType = detectMediaType(
+      req.file.mimetype || '',
+      req.file.originalname || '',
+    );
+    const durationRaw = Number(req.body?.durationMs);
+    const durationMs =
+      mediaType === 'voice' && Number.isFinite(durationRaw) && durationRaw > 0
+        ? Math.min(Math.round(durationRaw), 10 * 60 * 1000)
+        : null;
+    const originalName = (req.file.originalname || 'attachment').slice(0, 240);
+    const caption =
+      typeof req.body?.caption === 'string' ? req.body.caption : null;
+    const body = mediaPreviewBody({
+      mediaType,
+      originalName,
+      durationMs,
+      caption,
+    });
 
-    if (!isParticipant && !canManageUsers(req)) {
-      if (req.file?.path) fs.unlink(req.file.path, () => undefined);
-      return res.status(403).json({ error: 'Not allowed to send in this conversation' });
+    const messageId = await sendMessage({
+      conversationId,
+      senderUserId: req.user!.id,
+      sentByUserId: null,
+      body,
+      messageType: mediaType,
+      mediaPath: path.basename(req.file.path),
+      mediaMime: req.file.mimetype || 'application/octet-stream',
+      mediaName: originalName,
+      durationMs,
+    });
+
+    const title =
+      mediaType === 'voice'
+        ? access.asClinic
+          ? 'New voice note from clinic'
+          : 'New voice note'
+        : mediaType === 'image'
+          ? access.asClinic
+            ? 'New photo from clinic'
+            : 'New photo'
+          : access.asClinic
+            ? 'New attachment from clinic'
+            : 'New attachment';
+
+    await notifyCareMessage({
+      conversation: access.conversation,
+      senderUserId: req.user!.id,
+      asClinic: access.asClinic,
+      title,
+      message: body,
+      conversationId,
+    });
+
+    if (access.asClinic) {
+      await writeAudit({
+        userId: req.user!.id,
+        action: 'care_chat.send_media_as_clinic',
+        resourceType: 'care_conversation',
+        resourceId: conversationId,
+        metadata: { messageId, mediaType, mediaName: originalName },
+      });
     }
 
+    return res.status(201).json({
+      messageId,
+      messageType: mediaType,
+      durationMs,
+      mediaName: originalName,
+      asClinic: access.asClinic,
+    });
+  },
+);
+
+/** @deprecated Prefer POST /conversations/:id/media */
+router.post(
+  '/conversations/:id/voice',
+  (req: Request, res: Response, next: NextFunction) => {
+    mediaUpload.single('audio')(req, res, (err: unknown) => {
+      if (err) {
+        // Also accept field name "file"
+        return mediaUpload.single('file')(req, res, (err2: unknown) => {
+          if (err2) {
+            const message =
+              err2 instanceof Error ? err2.message : 'Upload failed';
+            return res.status(400).json({ error: message });
+          }
+          return next();
+        });
+      }
+      return next();
+    });
+  },
+  async (req: UploadedRequest, res: Response) => {
+    // Reuse media handler logic by rewriting field semantics.
+    if (req.file && !req.file.mimetype.startsWith('audio/')) {
+      req.file.mimetype = req.file.mimetype || 'audio/mp4';
+    }
+    const conversationId = Number(req.params.id);
+    const access = await assertCanSend(req, conversationId);
+    if (!access.ok) {
+      if (req.file?.path) fs.unlink(req.file.path, () => undefined);
+      return res.status(access.status).json({ error: access.error });
+    }
     if (!req.file) {
       return res.status(400).json({ error: 'Audio file is required' });
     }
@@ -352,46 +581,33 @@ router.post(
       Number.isFinite(durationRaw) && durationRaw > 0
         ? Math.min(Math.round(durationRaw), 10 * 60 * 1000)
         : null;
-
-    const relativePath = path.basename(req.file.path);
     const body = formatDurationLabel(durationMs);
-
     const messageId = await sendMessage({
       conversationId,
       senderUserId: req.user!.id,
       sentByUserId: null,
       body,
       messageType: 'voice',
-      mediaPath: relativePath,
+      mediaPath: path.basename(req.file.path),
       mediaMime: req.file.mimetype || 'audio/mp4',
+      mediaName: req.file.originalname || 'voice-note.m4a',
       durationMs,
     });
 
-    const notifyIds = asClinic
-      ? [conversation.mother_user_id, conversation.caregiver_user_id]
-      : [
-          req.user!.id === conversation.mother_user_id
-            ? conversation.caregiver_user_id
-            : conversation.mother_user_id,
-        ];
-
-    for (const userId of notifyIds) {
-      await createNotification({
-        userId,
-        type: 'care_message',
-        title: asClinic ? 'New voice note from clinic' : 'New voice note',
-        message: body,
-        resourceType: 'care_conversation',
-        resourceId: conversationId,
-        severity: 'info',
-      });
-    }
+    await notifyCareMessage({
+      conversation: access.conversation,
+      senderUserId: req.user!.id,
+      asClinic: access.asClinic,
+      title: access.asClinic ? 'New voice note from clinic' : 'New voice note',
+      message: body,
+      conversationId,
+    });
 
     return res.status(201).json({
       messageId,
       messageType: 'voice',
       durationMs,
-      asClinic,
+      asClinic: access.asClinic,
     });
   },
 );
@@ -411,13 +627,24 @@ router.get('/messages/:messageId/media', async (req, res) => {
     return res.status(403).json({ error: 'Not allowed to access this media' });
   }
 
-  const absolute = path.join(uploadsRoot, path.basename(message.media_path));
-  if (!absolute.startsWith(uploadsRoot) || !fs.existsSync(absolute)) {
+  const fileName = path.basename(message.media_path);
+  const candidates = [
+    path.join(uploadsRoot, fileName),
+    path.join(legacyVoiceRoot, fileName),
+  ];
+  const absolute = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!absolute || (!absolute.startsWith(uploadsRoot) && !absolute.startsWith(legacyVoiceRoot))) {
     return res.status(404).json({ error: 'Media file missing' });
   }
 
-  res.setHeader('Content-Type', message.media_mime || 'audio/mp4');
+  res.setHeader('Content-Type', message.media_mime || 'application/octet-stream');
   res.setHeader('Cache-Control', 'private, max-age=3600');
+  if (message.media_name) {
+    res.setHeader(
+      'Content-Disposition',
+      `inline; filename="${message.media_name.replace(/"/g, '')}"`,
+    );
+  }
   return res.sendFile(absolute);
 });
 

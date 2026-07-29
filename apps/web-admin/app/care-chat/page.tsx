@@ -1,10 +1,12 @@
 'use client';
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { apiFetchBlob, getStoredUser } from '@/lib/api';
+import { getStoredUser } from '@/lib/api';
 import {
+  fetchCareMediaBlob,
   listAdminCareConversations,
   listAdminCareMessages,
+  sendAdminCareMedia,
   sendAdminCareMessage,
   type CareConversationAdmin,
   type CareConversationDetail,
@@ -18,22 +20,23 @@ function formatWhen(value: string | null) {
   return date.toLocaleString();
 }
 
-function CareVoiceAudio({ messageId }: { messageId: number }) {
+function CareMediaPreview({ message }: { message: CareMessageAdmin }) {
   const [src, setSrc] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (!message.hasMedia) return;
     let objectUrl: string | null = null;
     let cancelled = false;
     (async () => {
       try {
-        const blob = await apiFetchBlob(`/care/messages/${messageId}/media`);
+        const blob = await fetchCareMediaBlob(message.id);
         if (cancelled) return;
         objectUrl = URL.createObjectURL(blob);
         setSrc(objectUrl);
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Unable to load voice');
+          setError(err instanceof Error ? err.message : 'Unable to load media');
         }
       }
     })();
@@ -41,12 +44,46 @@ function CareVoiceAudio({ messageId }: { messageId: number }) {
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [messageId]);
+  }, [message.id, message.hasMedia]);
 
   if (error) return <span style={{ opacity: 0.85 }}>{error}</span>;
-  if (!src) return <span style={{ opacity: 0.85 }}>Loading voice note…</span>;
+  if (!src) return <span style={{ opacity: 0.85 }}>Loading…</span>;
+
+  if (message.messageType === 'voice') {
+    return (
+      <audio
+        controls
+        preload="metadata"
+        src={src}
+        style={{ width: '100%', maxWidth: 280 }}
+      />
+    );
+  }
+  if (message.messageType === 'image') {
+    return (
+      <a href={src} target="_blank" rel="noreferrer">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={src}
+          alt={message.mediaName || 'Photo'}
+          style={{
+            display: 'block',
+            maxWidth: '100%',
+            maxHeight: 260,
+            borderRadius: 10,
+          }}
+        />
+      </a>
+    );
+  }
   return (
-    <audio controls preload="metadata" src={src} style={{ width: '100%', maxWidth: 280 }} />
+    <a
+      href={src}
+      download={message.mediaName || 'attachment'}
+      style={{ color: 'inherit', fontWeight: 700 }}
+    >
+      📎 {message.mediaName || message.body || 'Download attachment'}
+    </a>
   );
 }
 
@@ -65,9 +102,17 @@ export default function CareChatAdminPage() {
   const [loadingList, setLoadingList] = useState(true);
   const [loadingThread, setLoadingThread] = useState(false);
   const [sending, setSending] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [error, setError] = useState('');
   const [sendError, setSendError] = useState('');
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<number | null>(null);
+  const recordStartedAtRef = useRef<number>(0);
 
   const selected = useMemo(
     () => conversations.find((row) => row.id === selectedId) || null,
@@ -119,19 +164,120 @@ export default function CareChatAdminPage() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, selectedId]);
 
+  useEffect(() => {
+    return () => {
+      if (recordTimerRef.current) window.clearInterval(recordTimerRef.current);
+      mediaRecorderRef.current?.stream.getTracks().forEach((track) => track.stop());
+    };
+  }, []);
+
   async function onSend(event: FormEvent) {
     event.preventDefault();
-    if (!selectedId || !draft.trim()) return;
+    if (!selectedId || sending) return;
+    if (!draft.trim() && !pendingFile) return;
     setSending(true);
     setSendError('');
     try {
-      await sendAdminCareMessage(selectedId, draft.trim());
+      if (pendingFile) {
+        await sendAdminCareMedia(selectedId, pendingFile, {
+          fileName: pendingFile.name,
+          caption: draft.trim() || undefined,
+        });
+        setPendingFile(null);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+      } else {
+        await sendAdminCareMessage(selectedId, draft.trim());
+      }
       setDraft('');
       await loadThread(selectedId);
       await loadList();
     } catch (err) {
       setSendError(err instanceof Error ? err.message : 'Failed to send reply');
     } finally {
+      setSending(false);
+    }
+  }
+
+  async function startRecording() {
+    if (!selectedId || recording || sending) return;
+    setSendError('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      recordChunksRef.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) recordChunksRef.current.push(event.data);
+      };
+      mediaRecorderRef.current = recorder;
+      recordStartedAtRef.current = Date.now();
+      setRecordSeconds(0);
+      recordTimerRef.current = window.setInterval(() => {
+        setRecordSeconds(
+          Math.floor((Date.now() - recordStartedAtRef.current) / 1000),
+        );
+      }, 250);
+      recorder.start();
+      setRecording(true);
+    } catch {
+      setSendError('Microphone permission is required for voice notes.');
+    }
+  }
+
+  function cancelRecording() {
+    if (recordTimerRef.current) window.clearInterval(recordTimerRef.current);
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
+      recorder.onstop = () => {
+        recorder.stream.getTracks().forEach((track) => track.stop());
+      };
+      recorder.stop();
+    }
+    mediaRecorderRef.current = null;
+    recordChunksRef.current = [];
+    setRecording(false);
+    setRecordSeconds(0);
+  }
+
+  async function stopAndSendRecording() {
+    if (!selectedId || !recording) return;
+    const recorder = mediaRecorderRef.current;
+    if (!recorder) return;
+    setSending(true);
+    setSendError('');
+    const durationMs = Date.now() - recordStartedAtRef.current;
+    if (recordTimerRef.current) window.clearInterval(recordTimerRef.current);
+
+    await new Promise<void>((resolve) => {
+      recorder.onstop = () => {
+        recorder.stream.getTracks().forEach((track) => track.stop());
+        resolve();
+      };
+      recorder.stop();
+    });
+
+    try {
+      const blob = new Blob(recordChunksRef.current, {
+        type: recorder.mimeType || 'audio/webm',
+      });
+      if (durationMs < 700 || blob.size < 200) {
+        throw new Error('Voice note was too short. Please try again.');
+      }
+      const ext = (recorder.mimeType || '').includes('mp4') ? 'm4a' : 'webm';
+      await sendAdminCareMedia(selectedId, blob, {
+        fileName: `clinic-voice.${ext}`,
+        durationMs,
+        fieldName: 'file',
+      });
+      setDraft('');
+      await loadThread(selectedId);
+      await loadList();
+    } catch (err) {
+      setSendError(err instanceof Error ? err.message : 'Failed to send voice note');
+    } finally {
+      mediaRecorderRef.current = null;
+      recordChunksRef.current = [];
+      setRecording(false);
+      setRecordSeconds(0);
       setSending(false);
     }
   }
@@ -382,8 +528,11 @@ export default function CareChatAdminPage() {
                             : ''}
                         </div>
                         <div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.4 }}>
-                          {message.messageType === 'voice' && message.hasMedia ? (
-                            <CareVoiceAudio messageId={message.id} />
+                          {message.hasMedia &&
+                          (message.messageType === 'voice' ||
+                            message.messageType === 'image' ||
+                            message.messageType === 'file') ? (
+                            <CareMediaPreview message={message} />
                           ) : (
                             message.body
                           )}
@@ -422,28 +571,119 @@ export default function CareChatAdminPage() {
                   <strong style={{ color: 'var(--ink)' }}>
                     {user?.fullName || 'clinic staff'}
                   </strong>
-                  . Mother and caregiver both see them as clinic messages.
+                  . You can send text, voice notes, photos, or files.
                 </p>
-                {sendError ? <p className="error">{sendError}</p> : null}
-                <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-                  <textarea
-                    className="input"
-                    rows={3}
-                    style={{ flex: 1, resize: 'vertical' }}
-                    placeholder="Type a clinic reply…"
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    disabled={sending}
-                  />
-                  <button
-                    className="btn"
-                    type="submit"
-                    disabled={sending || !draft.trim()}
-                    style={{ fontSize: '0.875rem' }}
+                {pendingFile ? (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      marginBottom: 8,
+                      padding: '8px 10px',
+                      borderRadius: 10,
+                      background: '#f5faf8',
+                      border: '1px solid var(--border)',
+                      fontSize: '0.85rem',
+                    }}
                   >
-                    {sending ? 'Sending…' : 'Send as clinic'}
-                  </button>
-                </div>
+                    <span style={{ flex: 1 }}>
+                      Attachment: <strong>{pendingFile.name}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      style={{ fontSize: '0.75rem', padding: '4px 10px' }}
+                      onClick={() => {
+                        setPendingFile(null);
+                        if (fileInputRef.current) fileInputRef.current.value = '';
+                      }}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ) : null}
+                {sendError ? <p className="error">{sendError}</p> : null}
+                {recording ? (
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <span style={{ color: '#b42318', fontWeight: 700, flex: 1 }}>
+                      Recording… {Math.floor(recordSeconds / 60)}:
+                      {String(recordSeconds % 60).padStart(2, '0')}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      disabled={sending}
+                      onClick={cancelRecording}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={sending}
+                      onClick={stopAndSendRecording}
+                    >
+                      {sending ? 'Sending…' : 'Send voice'}
+                    </button>
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+                    <textarea
+                      className="input"
+                      rows={3}
+                      style={{ flex: 1, resize: 'vertical' }}
+                      placeholder={
+                        pendingFile
+                          ? 'Optional caption for the attachment…'
+                          : 'Type a clinic reply…'
+                      }
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      disabled={sending}
+                    />
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*,audio/*,.pdf,.doc,.docx,.txt,.csv,.xls,.xlsx,.zip"
+                      style={{ display: 'none' }}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0] || null;
+                        setPendingFile(file);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      disabled={sending}
+                      title="Attach file"
+                      onClick={() => fileInputRef.current?.click()}
+                      style={{ fontSize: '0.875rem' }}
+                    >
+                      Attach
+                    </button>
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      disabled={sending}
+                      title="Record voice note"
+                      onClick={startRecording}
+                      style={{ fontSize: '0.875rem' }}
+                    >
+                      Voice
+                    </button>
+                    <button
+                      className="btn"
+                      type="submit"
+                      disabled={
+                        sending || (!draft.trim() && !pendingFile)
+                      }
+                      style={{ fontSize: '0.875rem' }}
+                    >
+                      {sending ? 'Sending…' : 'Send as clinic'}
+                    </button>
+                  </div>
+                )}
               </form>
             </>
           )}

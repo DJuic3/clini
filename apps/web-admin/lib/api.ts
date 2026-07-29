@@ -149,6 +149,28 @@ export async function apiFetchBlob(path: string): Promise<Blob> {
   return res.blob();
 }
 
+export async function apiUploadForm<T>(
+  path: string,
+  form: FormData,
+): Promise<T> {
+  const token = getToken();
+  const headers: HeadersInit = {};
+  if (token) {
+    (headers as Record<string, string>).Authorization = `Bearer ${token}`;
+  }
+  const res = await fetch(`${API_URL}${path}`, {
+    method: 'POST',
+    headers,
+    body: form,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401) clearSession();
+    throw new Error(formatApiError((data as { error?: unknown }).error));
+  }
+  return data as T;
+}
+
 export async function login(
   identifier: string,
   password: string,

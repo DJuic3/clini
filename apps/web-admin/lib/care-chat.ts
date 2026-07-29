@@ -1,4 +1,4 @@
-import { apiFetch } from '@/lib/api';
+import { apiFetch, apiFetchBlob, apiUploadForm } from '@/lib/api';
 
 export interface CareConversationAdmin {
   id: number;
@@ -17,6 +17,8 @@ export interface CareConversationAdmin {
   messageCount: number;
 }
 
+export type CareMessageType = 'text' | 'voice' | 'image' | 'file';
+
 export interface CareMessageAdmin {
   id: number;
   conversationId: number;
@@ -27,8 +29,9 @@ export interface CareMessageAdmin {
   body: string;
   createdAt: string;
   onBehalfOfMother: boolean;
-  messageType?: 'text' | 'voice';
+  messageType?: CareMessageType;
   mediaMime?: string | null;
+  mediaName?: string | null;
   durationMs?: number | null;
   hasMedia?: boolean;
 }
@@ -70,4 +73,37 @@ export async function sendAdminCareMessage(
       body: JSON.stringify({ body }),
     },
   );
+}
+
+export async function sendAdminCareMedia(
+  conversationId: number,
+  file: Blob,
+  options?: {
+    fileName?: string;
+    durationMs?: number;
+    caption?: string;
+    fieldName?: 'file' | 'audio';
+  },
+) {
+  const form = new FormData();
+  form.append(
+    options?.fieldName || 'file',
+    file,
+    options?.fileName || 'attachment',
+  );
+  if (options?.durationMs != null) {
+    form.append('durationMs', String(options.durationMs));
+  }
+  if (options?.caption?.trim()) {
+    form.append('caption', options.caption.trim());
+  }
+  return apiUploadForm<{
+    messageId: number;
+    messageType: CareMessageType;
+    asClinic: boolean;
+  }>(`/care/conversations/${conversationId}/media`, form);
+}
+
+export async function fetchCareMediaBlob(messageId: number) {
+  return apiFetchBlob(`/care/messages/${messageId}/media`);
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
@@ -11,7 +12,7 @@ import '../models/models.dart';
 import '../services/api_client.dart';
 import '../services/unread_inbox_controller.dart';
 import '../theme/app_theme.dart';
-import '../widgets/voice_note_player.dart';
+import '../widgets/care_attachment_view.dart';
 import 'shell_screen.dart';
 
 String formatChatTime(String? raw) {
@@ -852,6 +853,60 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     }
   }
 
+  Future<void> _pickAndSendAttachment() async {
+    if (_sending || _recording) return;
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const [
+        'jpg',
+        'jpeg',
+        'png',
+        'gif',
+        'webp',
+        'pdf',
+        'doc',
+        'docx',
+        'txt',
+        'csv',
+        'xls',
+        'xlsx',
+        'mp3',
+        'm4a',
+        'wav',
+        'zip',
+      ],
+      withData: false,
+    );
+    if (result == null || result.files.isEmpty) return;
+    final file = result.files.first;
+    final path = file.path;
+    if (path == null || path.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not read that file.')),
+      );
+      return;
+    }
+
+    setState(() => _sending = true);
+    try {
+      await context.read<ApiClient>().sendCareMedia(
+            widget.conversationId,
+            path,
+            fileName: file.name,
+          );
+      await _load();
+    } catch (err) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(err.toString())),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
   List<_ThreadItem> _buildItems() {
     final items = <_ThreadItem>[];
     String? lastDay;
@@ -974,6 +1029,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
             onStartRecording: _startRecording,
             onCancelRecording: _cancelRecording,
             onSendRecording: _stopAndSendRecording,
+            onAttach: _pickAndSendAttachment,
           ),
         ],
       ),
@@ -1119,12 +1175,8 @@ class _MessageBubble extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
               ],
-              if (message.isVoice)
-                VoiceNotePlayer(
-                  messageId: message.id,
-                  mine: mine,
-                  durationMs: message.durationMs,
-                )
+              if (message.isVoice || message.isImage || message.isFile)
+                CareAttachmentView(message: message)
               else
                 Text(
                   message.body,
@@ -1166,6 +1218,7 @@ class _ComposerBar extends StatelessWidget {
     required this.onStartRecording,
     required this.onCancelRecording,
     required this.onSendRecording,
+    required this.onAttach,
   });
 
   final TextEditingController controller;
@@ -1177,6 +1230,7 @@ class _ComposerBar extends StatelessWidget {
   final VoidCallback onStartRecording;
   final VoidCallback onCancelRecording;
   final VoidCallback onSendRecording;
+  final VoidCallback onAttach;
 
   String _formatElapsed(int ms) {
     final total = (ms / 1000).floor();
@@ -1298,6 +1352,25 @@ class _ComposerBar extends StatelessWidget {
                           ),
                         ),
                         onSubmitted: (_) => onSend(),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                      width: 44,
+                      height: 48,
+                      child: OutlinedButton(
+                        onPressed: sending ? null : onAttach,
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          side: const BorderSide(color: AppColors.border),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.attach_file_rounded,
+                          color: AppColors.primary,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),

@@ -39,3 +39,4 @@ data/pilot/*.meta.json
 .vscode/
 *.sqlite
 apps/api/uploads/
+

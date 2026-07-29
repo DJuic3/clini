@@ -84,21 +84,6 @@ GoRouter createRouter(AuthController auth) {
               GoRoute(
                 path: '/chat',
                 builder: (context, state) => const ChatListScreen(),
-                routes: [
-                  GoRoute(
-                    path: ':conversationId',
-                    builder: (context, state) {
-                      final id = int.tryParse(
-                            state.pathParameters['conversationId'] ?? '',
-                          ) ??
-                          0;
-                      return ChatThreadScreen(
-                        conversationId: id,
-                        partnerName: state.extra as String?,
-                      );
-                    },
-                  ),
-                ],
               ),
             ],
           ),
@@ -133,6 +118,19 @@ GoRouter createRouter(AuthController auth) {
             ],
           ),
         ],
+      ),
+      GoRoute(
+        path: '/chat/:conversationId',
+        builder: (context, state) {
+          final id = int.tryParse(
+                state.pathParameters['conversationId'] ?? '',
+              ) ??
+              0;
+          return ChatThreadScreen(
+            conversationId: id,
+            partnerName: state.extra as String?,
+          );
+        },
       ),
       GoRoute(
         path: '/notifications',
