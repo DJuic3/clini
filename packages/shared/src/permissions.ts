@@ -40,6 +40,8 @@ export const PERMISSIONS = [
   'audit:read',
   'banner:manage',
   'campaign:manage',
+  'care_tip:manage',
+  'care_tip:create',
 ] as const;
 
 export type PermissionCode = (typeof PERMISSIONS)[number];
@@ -81,6 +83,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionCode[]> = {
     'ward:read',
     'message:use',
     'protocol:read',
+    'care_tip:create',
   ],
   employee_staff: [
     'profile:read_own',

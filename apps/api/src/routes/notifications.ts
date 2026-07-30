@@ -4,6 +4,8 @@ import { authenticate, requirePermissions } from '../middleware/auth';
 import { writeAudit } from '../utils/audit';
 import {
   createAnnouncement,
+  deleteAllNotifications,
+  deleteNotification,
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
@@ -112,6 +114,16 @@ router.patch('/resource/read', async (req, res) => {
 router.patch('/:id/read', async (req, res) => {
   const ok = await markNotificationRead(String(req.params.id), req.user!.id);
   return res.json({ success: ok });
+});
+
+router.delete('/:id', async (req, res) => {
+  const ok = await deleteNotification(String(req.params.id), req.user!.id);
+  return res.json({ success: ok });
+});
+
+router.delete('/', async (req, res) => {
+  const deleted = await deleteAllNotifications(notificationUser(req));
+  return res.json({ success: true, deleted });
 });
 
 router.patch('/read-all', async (req, res) => {

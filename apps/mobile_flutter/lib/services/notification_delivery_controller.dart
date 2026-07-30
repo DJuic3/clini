@@ -97,11 +97,26 @@ class NotificationDeliveryController with WidgetsBindingObserver {
     final parsed = LocalNotificationService.parsePayload(payload);
     final resourceType = parsed['type'];
     final resourceId = int.tryParse(parsed['rid'] ?? '');
+    if (resourceType == 'incident' && resourceId != null) {
+      _navigate('/incidents/$resourceId');
+      return;
+    }
     if (resourceType == 'care_conversation' && resourceId != null) {
       _navigate('/chat/$resourceId');
       return;
     }
-    _navigate('/notifications');
+    if (resourceType == 'care_tip' && resourceId != null) {
+      _navigate('/care/healthy-child/$resourceId');
+      return;
+    }
+    if ((resourceType == 'child_profile' ||
+            resourceType == 'child_immunization' ||
+            resourceType == 'child_appointment') &&
+        resourceId != null) {
+      _navigate('/children/$resourceId');
+      return;
+    }
+    _navigate('/notifications?focus=care');
   }
 
   @override

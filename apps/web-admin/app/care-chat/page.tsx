@@ -201,6 +201,19 @@ export default function CareChatAdminPage() {
   async function startRecording() {
     if (!selectedId || recording || sending) return;
     setSendError('');
+
+    if (typeof window !== 'undefined' && !window.isSecureContext) {
+      setSendError(
+        'Voice notes need a secure page (HTTPS or localhost). Browsers block the microphone on plain http:// server addresses. Open the admin site over HTTPS, then try again.',
+      );
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setSendError('This browser does not support microphone recording.');
+      return;
+    }
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const recorder = new MediaRecorder(stream);
@@ -218,8 +231,23 @@ export default function CareChatAdminPage() {
       }, 250);
       recorder.start();
       setRecording(true);
-    } catch {
-      setSendError('Microphone permission is required for voice notes.');
+    } catch (err) {
+      const name = err instanceof DOMException ? err.name : '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        setSendError(
+          'Microphone access was blocked. Click the lock/info icon in the browser address bar, allow Microphone, then try again.',
+        );
+      } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+        setSendError('No microphone was found on this device.');
+      } else if (name === 'NotReadableError' || name === 'TrackStartError') {
+        setSendError(
+          'The microphone is busy or unavailable. Close other apps using it and try again.',
+        );
+      } else {
+        setSendError(
+          'Could not start voice recording. If you are on a remote server, use HTTPS — browsers require it for microphone access.',
+        );
+      }
     }
   }
 

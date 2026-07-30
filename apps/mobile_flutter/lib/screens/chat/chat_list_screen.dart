@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../models/models.dart';
 import '../../services/api_client.dart';
+import '../../services/auth_controller.dart';
 import '../../theme/app_theme.dart';
 import 'chat_avatar.dart';
 import 'chat_format.dart';
@@ -98,17 +99,20 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
           final data = snapshot.data!;
           final rows = <Widget>[];
+          final user = context.watch<AuthController>().user;
+          final isCaregiver =
+              user?.isCaregiver == true && user?.isMother != true;
 
           if (data.conversations.isEmpty && data.partners.isEmpty) {
             rows.add(
-              const Padding(
-                padding: EdgeInsets.fromLTRB(24, 48, 24, 24),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
                 child: Column(
                   children: [
-                    Icon(Icons.chat_bubble_outline_rounded,
+                    const Icon(Icons.chat_bubble_outline_rounded,
                         size: 48, color: AppColors.muted),
-                    SizedBox(height: 12),
-                    Text(
+                    const SizedBox(height: 12),
+                    const Text(
                       'No chats yet',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
@@ -116,11 +120,13 @@ class _ChatListScreenState extends State<ChatListScreen> {
                         color: AppColors.ink,
                       ),
                     ),
-                    SizedBox(height: 6),
+                    const SizedBox(height: 6),
                     Text(
-                      'Ask your clinic to link a caregiver so you can message them here.',
+                      isCaregiver
+                          ? 'When mothers are linked to you by the clinic, you can message them here.'
+                          : 'Ask your clinic to link a caregiver so you can message them here.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.muted, height: 1.4),
+                      style: const TextStyle(color: AppColors.muted, height: 1.4),
                     ),
                   ],
                 ),

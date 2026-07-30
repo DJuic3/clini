@@ -1,6 +1,7 @@
 import type { ResultSetHeader } from 'mysql2';
 import { isPlaceholderChildName } from '@clini_voice_ai/shared';
 import { pool, query } from '../config/db';
+import { getCaregiverWardIds } from './wardService';
 
 export { isPlaceholderChildName };
 
@@ -259,12 +260,28 @@ function estimatedDobFromSymptoms(symptoms: Record<string, unknown> | string | n
   return date.toISOString().slice(0, 10);
 }
 
-export async function listChildProfiles(options?: { wardIds?: number[] }) {
+export async function listChildProfiles(options?: {
+  wardIds?: number[];
+  facilityId?: number | null;
+}) {
   const wardIds = (options?.wardIds || []).filter((id) => Number.isFinite(id) && id > 0);
-  const wardFilter =
-    wardIds.length > 0
-      ? `WHERE FIND_IN_SET(COALESCE(cp.ward_id, pu.ward_id), :wardIdsCsv)`
-      : '';
+  const facilityId =
+    options?.facilityId != null && Number.isFinite(options.facilityId) && options.facilityId > 0
+      ? Number(options.facilityId)
+      : null;
+
+  const clauses: string[] = [];
+  const params: Record<string, unknown> = {};
+  if (wardIds.length > 0) {
+    clauses.push('FIND_IN_SET(COALESCE(cp.ward_id, pu.ward_id), :wardIdsCsv)');
+    params.wardIdsCsv = wardIds.join(',');
+  } else if (facilityId != null) {
+    clauses.push(
+      '(cp.facility_id = :facilityId OR pu.facility_id = :facilityId OR w.facility_id = :facilityId)',
+    );
+    params.facilityId = facilityId;
+  }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
 
   return query<ChildProfileRow[]>(
     `SELECT cp.id, cp.system_child_id, cp.patient_user_id, cp.facility_id, cp.ward_id,
@@ -293,12 +310,27 @@ export async function listChildProfiles(options?: { wardIds?: number[] }) {
      LEFT JOIN child_guardian_links cgl ON cgl.child_id = cp.id
      LEFT JOIN child_guardians cg ON cg.id = cgl.guardian_id
      LEFT JOIN child_risk_flags crf ON crf.child_id = cp.id AND crf.status = 'active'
-     ${wardFilter}
+     ${where}
      GROUP BY cp.id
      ORDER BY cp.created_at DESC
      LIMIT 200`,
-    wardIds.length ? { wardIdsCsv: wardIds.join(',') } : undefined,
+    Object.keys(params).length ? params : undefined,
   ).catch(() => []);
+}
+
+/** Children visible to a caregiver: assigned wards first, else facility. */
+export async function getChildProfilesForCaregiverScope(input: {
+  caregiverUserId: number;
+  facilityId?: number | null;
+}) {
+  const wardIds = await getCaregiverWardIds(input.caregiverUserId);
+  if (wardIds.length > 0) {
+    return listChildProfiles({ wardIds });
+  }
+  if (input.facilityId != null && input.facilityId > 0) {
+    return listChildProfiles({ facilityId: input.facilityId });
+  }
+  return [];
 }
 
 export async function createChildProfile(input: {
@@ -436,6 +468,543 @@ export async function getChildProfilesForGuardian(userId: number) {
      ORDER BY cp.full_name`,
     { userId },
   ).catch(() => []);
+}
+
+export type GuardianScheduleItem = {
+  id: string;
+  kind: 'immunization' | 'appointment' | 'clinic_visit';
+  childId: number;
+  childName: string;
+  title: string;
+  subtitle: string | null;
+  status: string;
+  dueAt: string;
+  overdue: boolean;
+  facilityName: string | null;
+  notes: string | null;
+  detailLabel: string | null;
+  guidance: string;
+};
+
+function toDueAtIso(value: string | Date | null | undefined): string {
+  if (value == null) return '';
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? '' : value.toISOString();
+  }
+  const raw = String(value).trim();
+  if (!raw) return '';
+  const parsed = new Date(raw);
+  if (!Number.isNaN(parsed.getTime()) && /[A-Za-z]{3} /.test(raw)) {
+    return parsed.toISOString();
+  }
+  return raw;
+}
+
+function scheduleGuidance(
+  kind: GuardianScheduleItem['kind'],
+  overdue: boolean,
+): string {
+  if (kind === 'immunization') {
+    return overdue
+      ? 'This vaccine is overdue. Take your child to the clinic as soon as you can, and bring the child health card.'
+      : 'Bring your child health card to the clinic on the due date. Mild fever after a vaccine can happen — give cool fluids and dress lightly.';
+  }
+  if (kind === 'appointment') {
+    return overdue
+      ? 'This clinic visit is overdue. Please go to the clinic soon so your child can be checked.'
+      : 'Arrive a little early if you can. Bring your child health card and any medicines your child is taking.';
+  }
+  return overdue
+    ? 'This return visit is overdue. Go back to the clinic so staff can check your child’s progress.'
+    : 'This is a planned return visit. Bring your child health card and follow any advice from the last clinic visit.';
+}
+
+/** Upcoming / overdue vaccines, appointments, and next clinic visits for a guardian. */
+export async function getGuardianChildSchedule(
+  userId: number,
+  options: { daysAhead?: number; childIds?: number[] } = {},
+): Promise<GuardianScheduleItem[]> {
+  const daysAhead = options.daysAhead ?? 30;
+  const childIds = (options.childIds || [])
+    .map(Number)
+    .filter((id) => Number.isFinite(id) && id > 0);
+
+  // Empty explicit child scope → no schedule rows (e.g. caregiver with no wards).
+  if (options.childIds && childIds.length === 0) {
+    return [];
+  }
+
+  const accessClause = childIds.length
+    ? `cp.id IN (${childIds.map((_, i) => `:cid${i}`).join(', ')})`
+    : `(
+           cp.patient_user_id = :userId
+           OR EXISTS (
+             SELECT 1
+             FROM child_guardian_links cgl
+             JOIN child_guardians cg ON cg.id = cgl.guardian_id
+             WHERE cgl.child_id = cp.id AND cg.linked_user_id = :userId
+           )
+         )`;
+  const accessParams: Record<string, unknown> = childIds.length
+    ? Object.fromEntries(childIds.map((id, i) => [`cid${i}`, id]))
+    : { userId };
+  const queryParams = { ...accessParams, daysAhead };
+
+  const [immunizations, appointments, clinicVisits] = await Promise.all([
+    query<
+      {
+        id: number;
+        child_id: number;
+        child_name: string;
+        vaccine_type: string;
+        dose_label: string | null;
+        status: string;
+        due_at: string;
+        notes: string | null;
+        facility_name: string | null;
+      }[]
+    >(
+      `SELECT cir.id, cir.child_id, cp.full_name AS child_name,
+              cir.vaccine_type, cir.dose_label, cir.status,
+              cir.next_scheduled_date AS due_at, cir.notes,
+              f.name AS facility_name
+       FROM child_immunization_records cir
+       JOIN child_profiles cp ON cp.id = cir.child_id
+       LEFT JOIN facilities f ON f.id = COALESCE(cir.facility_id, cp.facility_id)
+       WHERE cir.status IN ('scheduled', 'missed')
+         AND cir.next_scheduled_date IS NOT NULL
+         AND cir.next_scheduled_date <= DATE_ADD(CURDATE(), INTERVAL :daysAhead DAY)
+         AND ${accessClause}
+       ORDER BY cir.next_scheduled_date ASC
+       LIMIT 60`,
+      queryParams,
+    ).catch(() => []),
+    query<
+      {
+        id: number;
+        child_id: number;
+        child_name: string;
+        appointment_type: string;
+        purpose: string | null;
+        status: string;
+        due_at: string;
+        notes: string | null;
+        facility_name: string | null;
+      }[]
+    >(
+      `SELECT ca.id, ca.child_id, cp.full_name AS child_name,
+              ca.appointment_type, ca.purpose, ca.status,
+              ca.scheduled_at AS due_at, ca.notes,
+              f.name AS facility_name
+       FROM child_appointments ca
+       JOIN child_profiles cp ON cp.id = ca.child_id
+       LEFT JOIN facilities f ON f.id = COALESCE(ca.facility_id, cp.facility_id)
+       WHERE ca.status IN ('scheduled', 'rescheduled')
+         AND ca.scheduled_at IS NOT NULL
+         AND DATE(ca.scheduled_at) <= DATE_ADD(CURDATE(), INTERVAL :daysAhead DAY)
+         AND ${accessClause}
+       ORDER BY ca.scheduled_at ASC
+       LIMIT 60`,
+      queryParams,
+    ).catch(() => []),
+    query<
+      {
+        id: number;
+        child_id: number;
+        child_name: string;
+        visit_type: string;
+        due_at: string;
+        notes: string | null;
+        plan: string | null;
+        facility_name: string | null;
+      }[]
+    >(
+      `SELECT ccv.id, ccv.child_id, cp.full_name AS child_name,
+              ccv.visit_type, ccv.next_visit_date AS due_at,
+              ccv.notes, ccv.plan, f.name AS facility_name
+       FROM child_clinic_visits ccv
+       JOIN child_profiles cp ON cp.id = ccv.child_id
+       LEFT JOIN facilities f ON f.id = COALESCE(ccv.facility_id, cp.facility_id)
+       WHERE ccv.next_visit_date IS NOT NULL
+         AND ccv.next_visit_date <= DATE_ADD(CURDATE(), INTERVAL :daysAhead DAY)
+         AND ${accessClause}
+       ORDER BY ccv.next_visit_date ASC
+       LIMIT 60`,
+      queryParams,
+    ).catch(() => []),
+  ]);
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const items: GuardianScheduleItem[] = [
+    ...immunizations.map((row) => {
+      const due = new Date(row.due_at);
+      const overdue = !Number.isNaN(due.getTime()) && due < today;
+      const dose = row.dose_label ? ` (${row.dose_label})` : '';
+      return {
+        id: `immunization-${row.id}`,
+        kind: 'immunization' as const,
+        childId: Number(row.child_id),
+        childName: row.child_name,
+        title: `${row.vaccine_type}${dose}`,
+        subtitle: overdue ? 'Immunization overdue' : 'Scheduled immunization',
+        status: row.status,
+        dueAt: toDueAtIso(row.due_at),
+        overdue,
+        facilityName: row.facility_name,
+        notes: row.notes,
+        detailLabel: row.dose_label,
+        guidance: scheduleGuidance('immunization', overdue),
+      };
+    }),
+    ...appointments.map((row) => {
+      const due = new Date(row.due_at);
+      const overdue = !Number.isNaN(due.getTime()) && due < today;
+      return {
+        id: `appointment-${row.id}`,
+        kind: 'appointment' as const,
+        childId: Number(row.child_id),
+        childName: row.child_name,
+        title: row.purpose || row.appointment_type.replace(/_/g, ' '),
+        subtitle: overdue ? 'Clinic visit overdue' : 'Upcoming clinic visit',
+        status: row.status,
+        dueAt: toDueAtIso(row.due_at),
+        overdue,
+        facilityName: row.facility_name,
+        notes: row.notes,
+        detailLabel: row.appointment_type.replace(/_/g, ' '),
+        guidance: scheduleGuidance('appointment', overdue),
+      };
+    }),
+    ...clinicVisits.map((row) => {
+      const due = new Date(row.due_at);
+      const overdue = !Number.isNaN(due.getTime()) && due < today;
+      return {
+        id: `clinic-visit-${row.id}`,
+        kind: 'clinic_visit' as const,
+        childId: Number(row.child_id),
+        childName: row.child_name,
+        title: `${row.visit_type.replace(/_/g, ' ')} follow-up`,
+        subtitle: overdue ? 'Return visit overdue' : 'Next clinic visit',
+        status: overdue ? 'overdue' : 'scheduled',
+        dueAt: toDueAtIso(row.due_at),
+        overdue,
+        facilityName: row.facility_name,
+        notes: row.notes || row.plan,
+        detailLabel: row.visit_type.replace(/_/g, ' '),
+        guidance: scheduleGuidance('clinic_visit', overdue),
+      };
+    }),
+  ];
+
+  return items.sort(
+    (a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime(),
+  );
+}
+
+async function resolveScheduleChildIds(
+  userId: number,
+  options: { caregiverScope?: boolean; facilityId?: number | null } = {},
+): Promise<number[] | undefined> {
+  if (!options.caregiverScope) return undefined;
+  const children = await getChildProfilesForCaregiverScope({
+    caregiverUserId: userId,
+    facilityId: options.facilityId,
+  });
+  return children.map((child) => Number(child.id));
+}
+
+export async function getGuardianScheduleItem(
+  userId: number,
+  itemId: string,
+  options: { caregiverScope?: boolean; facilityId?: number | null } = {},
+): Promise<GuardianScheduleItem | null> {
+  const rawId = decodeURIComponent(String(itemId || '').trim());
+  const match = /^(immunization|appointment|clinic-visit)-(\d+)$/i.exec(rawId);
+  if (!match) {
+    // Fallback for older clients: scan upcoming schedule window.
+    const childIds = await resolveScheduleChildIds(userId, options);
+    const items = await getGuardianChildSchedule(userId, {
+      daysAhead: 365,
+      childIds,
+    });
+    return items.find((item) => item.id === rawId) ?? null;
+  }
+
+  const kindKey = match[1].toLowerCase();
+  const recordId = Number(match[2]);
+  if (!Number.isFinite(recordId) || recordId <= 0) return null;
+
+  const childIds = await resolveScheduleChildIds(userId, options);
+  // Empty caregiver scope → no access.
+  if (options.caregiverScope && childIds && childIds.length === 0) {
+    return null;
+  }
+
+  const accessClause = childIds && childIds.length
+    ? `cp.id IN (${childIds.map((_, i) => `:cid${i}`).join(', ')})`
+    : `(
+           cp.patient_user_id = :userId
+           OR EXISTS (
+             SELECT 1
+             FROM child_guardian_links cgl
+             JOIN child_guardians cg ON cg.id = cgl.guardian_id
+             WHERE cgl.child_id = cp.id AND cg.linked_user_id = :userId
+           )
+         )`;
+  const accessParams: Record<string, unknown> = childIds && childIds.length
+    ? Object.fromEntries(childIds.map((id, i) => [`cid${i}`, id]))
+    : { userId };
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  if (kindKey === 'immunization') {
+    const rows = await query<
+      {
+        id: number;
+        child_id: number;
+        child_name: string;
+        vaccine_type: string;
+        dose_label: string | null;
+        status: string;
+        due_at: string;
+        notes: string | null;
+        facility_name: string | null;
+      }[]
+    >(
+      `SELECT cir.id, cir.child_id, cp.full_name AS child_name,
+              cir.vaccine_type, cir.dose_label, cir.status,
+              cir.next_scheduled_date AS due_at, cir.notes,
+              f.name AS facility_name
+       FROM child_immunization_records cir
+       JOIN child_profiles cp ON cp.id = cir.child_id
+       LEFT JOIN facilities f ON f.id = COALESCE(cir.facility_id, cp.facility_id)
+       WHERE cir.id = :recordId
+         AND ${accessClause}
+       LIMIT 1`,
+      { ...accessParams, recordId },
+    ).catch(() => []);
+    const row = rows[0];
+    if (!row?.due_at) return null;
+    const due = new Date(row.due_at);
+    const overdue = !Number.isNaN(due.getTime()) && due < today;
+    const dose = row.dose_label ? ` (${row.dose_label})` : '';
+    return {
+      id: `immunization-${row.id}`,
+      kind: 'immunization',
+      childId: Number(row.child_id),
+      childName: row.child_name,
+      title: `${row.vaccine_type}${dose}`,
+      subtitle: overdue ? 'Immunization overdue' : 'Scheduled immunization',
+      status: row.status,
+      dueAt: toDueAtIso(row.due_at),
+      overdue,
+      facilityName: row.facility_name,
+      notes: row.notes,
+      detailLabel: row.dose_label,
+      guidance: scheduleGuidance('immunization', overdue),
+    };
+  }
+
+  if (kindKey === 'appointment') {
+    const rows = await query<
+      {
+        id: number;
+        child_id: number;
+        child_name: string;
+        appointment_type: string;
+        purpose: string | null;
+        status: string;
+        due_at: string;
+        notes: string | null;
+        facility_name: string | null;
+      }[]
+    >(
+      `SELECT ca.id, ca.child_id, cp.full_name AS child_name,
+              ca.appointment_type, ca.purpose, ca.status,
+              ca.scheduled_at AS due_at, ca.notes,
+              f.name AS facility_name
+       FROM child_appointments ca
+       JOIN child_profiles cp ON cp.id = ca.child_id
+       LEFT JOIN facilities f ON f.id = COALESCE(ca.facility_id, cp.facility_id)
+       WHERE ca.id = :recordId
+         AND ${accessClause}
+       LIMIT 1`,
+      { ...accessParams, recordId },
+    ).catch(() => []);
+    const row = rows[0];
+    if (!row?.due_at) return null;
+    const due = new Date(row.due_at);
+    const overdue = !Number.isNaN(due.getTime()) && due < today;
+    return {
+      id: `appointment-${row.id}`,
+      kind: 'appointment',
+      childId: Number(row.child_id),
+      childName: row.child_name,
+      title: row.purpose || row.appointment_type.replace(/_/g, ' '),
+      subtitle: overdue ? 'Clinic visit overdue' : 'Upcoming clinic visit',
+      status: row.status,
+      dueAt: toDueAtIso(row.due_at),
+      overdue,
+      facilityName: row.facility_name,
+      notes: row.notes,
+      detailLabel: row.appointment_type.replace(/_/g, ' '),
+      guidance: scheduleGuidance('appointment', overdue),
+    };
+  }
+
+  const rows = await query<
+    {
+      id: number;
+      child_id: number;
+      child_name: string;
+      visit_type: string;
+      due_at: string;
+      notes: string | null;
+      plan: string | null;
+      facility_name: string | null;
+    }[]
+  >(
+    `SELECT ccv.id, ccv.child_id, cp.full_name AS child_name,
+            ccv.visit_type, ccv.next_visit_date AS due_at,
+            ccv.notes, ccv.plan, f.name AS facility_name
+     FROM child_clinic_visits ccv
+     JOIN child_profiles cp ON cp.id = ccv.child_id
+     LEFT JOIN facilities f ON f.id = COALESCE(ccv.facility_id, cp.facility_id)
+     WHERE ccv.id = :recordId
+       AND ${accessClause}
+     LIMIT 1`,
+    { ...accessParams, recordId },
+  ).catch(() => []);
+  const row = rows[0];
+  if (!row?.due_at) return null;
+  const due = new Date(row.due_at);
+  const overdue = !Number.isNaN(due.getTime()) && due < today;
+  return {
+    id: `clinic-visit-${row.id}`,
+    kind: 'clinic_visit',
+    childId: Number(row.child_id),
+    childName: row.child_name,
+    title: `${row.visit_type.replace(/_/g, ' ')} follow-up`,
+    subtitle: overdue ? 'Return visit overdue' : 'Next clinic visit',
+    status: overdue ? 'overdue' : 'scheduled',
+    dueAt: toDueAtIso(row.due_at),
+    overdue,
+    facilityName: row.facility_name,
+    notes: row.notes || row.plan,
+    detailLabel: row.visit_type.replace(/_/g, ' '),
+    guidance: scheduleGuidance('clinic_visit', overdue),
+  };
+}
+
+export type CreateChildScheduleInput = {
+  kind: GuardianScheduleItem['kind'];
+  childId: number;
+  dueAt: string;
+  title: string;
+  doseLabel?: string | null;
+  notes?: string | null;
+  appointmentType?: string | null;
+  visitType?: string | null;
+  facilityId?: number | null;
+};
+
+function toSqlDate(value: string): string | null {
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toISOString().slice(0, 10);
+}
+
+function toSqlDateTime(value: string): string | null {
+  const raw = String(value || '').trim();
+  if (!raw) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return `${raw} 09:00:00`;
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toISOString().slice(0, 19).replace('T', ' ');
+}
+
+/** Create a scheduled immunization, appointment, or clinic follow-up. */
+export async function createChildScheduleItem(
+  userId: number,
+  input: CreateChildScheduleInput,
+): Promise<{ itemId: string; recordId: number }> {
+  const childId = Number(input.childId);
+  const title = String(input.title || '').trim();
+  if (!Number.isFinite(childId) || childId <= 0) {
+    throw new Error('Child is required');
+  }
+  if (title.length < 2) {
+    throw new Error('Title is required');
+  }
+
+  const dueDate = toSqlDate(input.dueAt);
+  const dueDateTime = toSqlDateTime(input.dueAt);
+  if (!dueDate || !dueDateTime) {
+    throw new Error('A valid due date is required');
+  }
+
+  const notes = blank(input.notes);
+  const facilityId = input.facilityId ?? null;
+
+  if (input.kind === 'immunization') {
+    const recordId = await createChildRelatedRecord(
+      childId,
+      'immunizations',
+      userId,
+      {
+        facility_id: facilityId,
+        vaccine_type: title,
+        dose_label: blank(input.doseLabel),
+        status: 'scheduled',
+        next_scheduled_date: dueDate,
+        notes,
+      },
+    );
+    return { itemId: `immunization-${recordId}`, recordId: Number(recordId) };
+  }
+
+  if (input.kind === 'clinic_visit') {
+    const recordId = await createChildRelatedRecord(
+      childId,
+      'clinic-visits',
+      userId,
+      {
+        facility_id: facilityId,
+        visit_at: dueDateTime,
+        visit_type: blank(input.visitType) || 'follow_up',
+        plan: title,
+        next_visit_date: dueDate,
+        notes,
+      },
+    );
+    return { itemId: `clinic-visit-${recordId}`, recordId: Number(recordId) };
+  }
+
+  const recordId = await createChildRelatedRecord(
+    childId,
+    'appointments',
+    userId,
+    {
+      facility_id: facilityId,
+      scheduled_at: dueDateTime,
+      appointment_type: blank(input.appointmentType) || 'clinic',
+      status: 'scheduled',
+      purpose: title,
+      notes,
+    },
+  );
+  return { itemId: `appointment-${recordId}`, recordId: Number(recordId) };
+}
+
+function blank(value?: string | null) {
+  const text = (value || '').trim();
+  return text.length ? text : null;
 }
 
 export async function getChildEncounterCasesForUser(userId: number) {

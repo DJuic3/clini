@@ -9,9 +9,11 @@ class ChildDetail {
     required this.currentAddress,
     required this.notes,
     required this.guardians,
+    required this.upcoming,
     required this.immunizations,
     required this.growth,
     required this.appointments,
+    required this.clinicVisits,
     required this.riskFlags,
   });
 
@@ -24,9 +26,11 @@ class ChildDetail {
   final String? currentAddress;
   final String? notes;
   final List<Map<String, dynamic>> guardians;
+  final List<Map<String, dynamic>> upcoming;
   final List<Map<String, dynamic>> immunizations;
   final List<Map<String, dynamic>> growth;
   final List<Map<String, dynamic>> appointments;
+  final List<Map<String, dynamic>> clinicVisits;
   final List<Map<String, dynamic>> riskFlags;
 
   factory ChildDetail.fromJson(Map<String, dynamic> json) {
@@ -45,9 +49,11 @@ class ChildDetail {
       currentAddress: json['currentAddress'] as String?,
       notes: json['notes'] as String?,
       guardians: maps('guardians'),
+      upcoming: maps('upcoming'),
       immunizations: maps('immunizations'),
       growth: maps('growth'),
       appointments: maps('appointments'),
+      clinicVisits: maps('clinicVisits'),
       riskFlags: maps('riskFlags'),
     );
   }

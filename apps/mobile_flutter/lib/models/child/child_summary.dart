@@ -6,6 +6,7 @@ class ChildSummary {
     required this.dateOfBirth,
     required this.ageYears,
     required this.facilityName,
+    this.wardName,
     required this.activeRiskFlags,
   });
 
@@ -15,6 +16,7 @@ class ChildSummary {
   final String? dateOfBirth;
   final num? ageYears;
   final String? facilityName;
+  final String? wardName;
   final String? activeRiskFlags;
 
   factory ChildSummary.fromJson(Map<String, dynamic> json) {
@@ -25,6 +27,7 @@ class ChildSummary {
       dateOfBirth: json['dateOfBirth']?.toString(),
       ageYears: json['ageYears'] as num?,
       facilityName: json['facilityName'] as String?,
+      wardName: json['wardName'] as String?,
       activeRiskFlags: json['activeRiskFlags'] as String?,
     );
   }

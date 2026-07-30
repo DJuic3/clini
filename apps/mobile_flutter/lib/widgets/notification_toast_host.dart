@@ -104,12 +104,15 @@ class _ToastCardState extends State<_ToastCard>
     final delivery = context.read<NotificationDeliveryController>();
     final item = widget.notification;
     _dismiss();
-    if (item.resourceType == 'care_conversation' && item.resourceId != null) {
+    if (item.resourceType != null &&
+        item.resourceType!.isNotEmpty &&
+        item.resourceId != null) {
       delivery.openFromPayload(
         'id=${item.id};type=${item.resourceType};rid=${item.resourceId}',
       );
     } else {
-      delivery.openFromPayload(null);
+      delivery.openFromPayload('id=${item.id};type=;rid=');
+      // Care alerts without resource fall back to care-focused inbox.
     }
   }
 

@@ -34,6 +34,16 @@ class UnreadInboxController extends ChangeNotifier {
     await refresh();
   }
 
+  Future<void> deleteOne(String id) async {
+    await _api.deleteNotification(id);
+    await refresh();
+  }
+
+  Future<void> deleteAll() async {
+    await _api.deleteAllNotifications();
+    await refresh();
+  }
+
   Future<void> markCareConversationOpened(int conversationId) async {
     try {
       await _api.markNotificationsForResource(

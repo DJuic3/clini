@@ -234,13 +234,7 @@ PreferredSizeWidget brandAppBar(
         ? IconButton(
             tooltip: 'Back',
             icon: const Icon(Icons.arrow_back_rounded),
-            onPressed: () {
-              if (context.canPop()) {
-                context.pop();
-              } else {
-                context.go('/home');
-              }
-            },
+            onPressed: () => _safeBack(context),
           )
         : null,
     titleSpacing: showBack ? 0 : 16,
@@ -258,4 +252,30 @@ PreferredSizeWidget brandAppBar(
     ),
     actions: actions,
   );
+}
+
+/// Prefer the local Navigator, then go_router, then fall back to Home.
+/// Avoids go_router crashes when a shell navigator is briefly unmounted.
+void _safeBack(BuildContext context) {
+  final navigator = Navigator.maybeOf(context);
+  if (navigator != null && navigator.canPop()) {
+    navigator.pop();
+    return;
+  }
+
+  final router = GoRouter.maybeOf(context);
+  if (router != null) {
+    try {
+      if (router.canPop()) {
+        router.pop();
+        return;
+      }
+    } catch (_) {
+      // go_router can throw when shell navigators are not mounted.
+    }
+  }
+
+  if (context.mounted) {
+    context.go('/home');
+  }
 }

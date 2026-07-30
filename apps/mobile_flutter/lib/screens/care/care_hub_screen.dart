@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../models/auth/auth_user.dart';
 import '../../services/auth_controller.dart';
 import '../../theme/app_theme.dart';
 import '../notifications_screen.dart';
@@ -14,27 +15,87 @@ class CareHubScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final user = context.watch<AuthController>().user;
+    final isCaregiver = user?.isCaregiver == true;
+    final isMother = user?.isMother == true;
+
     return Scaffold(
-      appBar: brandAppBar(context, 'Care & safety'),
+      appBar: brandAppBar(
+        context,
+        isCaregiver && !isMother ? 'Care toolkit' : 'Care & safety',
+      ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          const Text(
-            'Emergency help, safety support, and CliniVoice guidance.',
-            style: TextStyle(color: AppColors.muted, height: 1.4),
+          Text(
+            _introCopy(user),
+            style: const TextStyle(color: AppColors.muted, height: 1.4),
           ),
           const SizedBox(height: 16),
-          if (user?.isMother == true) ...[
+          if (isMother) ...[
             const SosButton(),
             const SizedBox(height: 10),
+            CareTile(
+              icon: Icons.favorite_rounded,
+              title: 'Health and Child Care',
+              subtitle: 'Tips to keep your child healthy, clean, and fit',
+              tone: const Color(0xFF0F766E),
+              onTap: () => context.push('/care/healthy-child'),
+            ),
+            CareTile(
+              icon: Icons.event_available_rounded,
+              title: 'Visits & vaccines',
+              subtitle: 'Scheduled clinic visits, immunizations, and reminders',
+              tone: const Color(0xFF0369A1),
+              onTap: () => context.push('/care/visits-vaccines'),
+            ),
+            CareTile(
+              icon: Icons.play_circle_outline_rounded,
+              title: 'Pregnancy care videos',
+              subtitle: 'Watch pregnancy health, care, and exercise videos',
+              tone: const Color(0xFF9D174D),
+              onTap: () => context.push('/care/pregnancy-videos'),
+            ),
+          ],
+          if (isCaregiver && !isMother) ...[
+            CareTile(
+              icon: Icons.favorite_rounded,
+              title: 'Health and Child Care',
+              subtitle: 'Browse tips and publish guidance for mothers',
+              tone: const Color(0xFF0F766E),
+              onTap: () => context.push('/care/healthy-child'),
+            ),
+            CareTile(
+              icon: Icons.event_available_rounded,
+              title: 'Visits & vaccines',
+              subtitle: 'View and schedule visits for children in your wards',
+              tone: const Color(0xFF0369A1),
+              onTap: () => context.push('/care/visits-vaccines'),
+            ),
+            if (user?.canReadPatients == true)
+              CareTile(
+                icon: Icons.groups_rounded,
+                title: 'Ward mothers',
+                subtitle: 'Open linked patients and start triage',
+                tone: AppColors.primaryDark,
+                onTap: () => context.push('/patients'),
+              ),
+            CareTile(
+              icon: Icons.notifications_active_rounded,
+              title: 'Care alerts',
+              subtitle: 'SOS, assistance requests, and clinic reminders',
+              tone: AppColors.warn,
+              onTap: () => context.push('/notifications?focus=care'),
+            ),
           ],
           CareTile(
             icon: Icons.smart_toy_outlined,
             title: 'CliniVoice Assistant',
-            subtitle: 'Describe how you feel — get guidance on what to do',
+            subtitle: isCaregiver && !isMother
+                ? 'Get guidance while supporting mothers and children'
+                : 'Describe how you feel — get guidance on what to do',
             onTap: () => context.push('/care/assistant'),
           ),
-          if (user?.canReportIncident == true) ...[
+          if (isMother && user?.canReportIncident == true) ...[
             CareTile(
               icon: Icons.support_agent,
               title: 'Request caregiver assistance',
@@ -96,5 +157,12 @@ class CareHubScreen extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  String _introCopy(AuthUser? user) {
+    if (user?.isCaregiver == true && user?.isMother != true) {
+      return 'Support linked mothers and children — tips, schedules, alerts, and guidance.';
+    }
+    return 'Emergency help, safety support, and CliniVoice guidance.';
   }
 }

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:record/record.dart';
 
@@ -146,6 +147,32 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
 
   Future<void> _startRecording() async {
     if (_sending || _recording) return;
+
+    var status = await Permission.microphone.status;
+    if (!status.isGranted) {
+      status = await Permission.microphone.request();
+    }
+    if (!status.isGranted) {
+      if (!mounted) return;
+      final permanentlyDenied = status.isPermanentlyDenied;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            permanentlyDenied
+                ? 'Microphone is blocked. Enable it in phone Settings → Apps → CliniVoice AI → Permissions.'
+                : 'Microphone permission is required for voice notes.',
+          ),
+          action: permanentlyDenied
+              ? SnackBarAction(
+                  label: 'Settings',
+                  onPressed: openAppSettings,
+                )
+              : null,
+        ),
+      );
+      return;
+    }
+
     final allowed = await _recorder.hasPermission();
     if (!allowed) {
       if (!mounted) return;

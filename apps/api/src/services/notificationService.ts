@@ -75,14 +75,23 @@ export async function listNotifications(
     { userId },
   ).catch(() => []);
 
-  const dismissals = await query<{ source_key: string; dismissed_at: string }[]>(
-    `SELECT source_key, dismissed_at
+  const dismissals = await query<{
+    source_key: string;
+    dismissed_at: string;
+    is_deleted: number | boolean;
+  }[]>(
+    `SELECT source_key, dismissed_at, COALESCE(is_deleted, 0) AS is_deleted
      FROM notification_dismissals
      WHERE user_id = :userId`,
     { userId },
   ).catch(() => []);
   const dismissedAtByKey = new Map(
     dismissals.map((row) => [String(row.source_key), String(row.dismissed_at)]),
+  );
+  const deletedKeys = new Set(
+    dismissals
+      .filter((row) => Number(row.is_deleted) === 1)
+      .map((row) => String(row.source_key)),
   );
 
   let referralAlerts: Record<string, unknown>[] = [];
@@ -237,12 +246,30 @@ export async function listNotifications(
 
     immunizationAlerts = await query<Record<string, unknown>[]>(
       `SELECT CONCAT('immunization-', cir.id) AS id,
-              'missed_immunization' AS type,
-              CONCAT('Missed immunization: ', cir.vaccine_type) AS title,
-              CONCAT('A scheduled immunization is overdue for ', COALESCE(cp.full_name, 'your child')) AS message,
-              'child_immunization' AS resourceType,
-              cir.id AS resourceId,
-              'warning' AS severity,
+              CASE
+                WHEN cir.next_scheduled_date < CURDATE() THEN 'missed_immunization'
+                ELSE 'upcoming_immunization'
+              END AS type,
+              CASE
+                WHEN cir.next_scheduled_date < CURDATE()
+                  THEN CONCAT('Missed immunization: ', cir.vaccine_type)
+                ELSE CONCAT('Immunization due: ', cir.vaccine_type)
+              END AS title,
+              CASE
+                WHEN cir.next_scheduled_date < CURDATE()
+                  THEN CONCAT('A scheduled immunization is overdue for ', COALESCE(cp.full_name, 'your child'))
+                ELSE CONCAT(
+                  COALESCE(cp.full_name, 'Your child'),
+                  ' has a vaccine scheduled on ',
+                  DATE_FORMAT(cir.next_scheduled_date, '%d/%m/%Y')
+                )
+              END AS message,
+              'child_profile' AS resourceType,
+              cir.child_id AS resourceId,
+              CASE
+                WHEN cir.next_scheduled_date < CURDATE() THEN 'warning'
+                ELSE 'info'
+              END AS severity,
               NULL AS readAt,
               COALESCE(cir.next_scheduled_date, cir.created_at) AS createdAt,
               'derived' AS source
@@ -252,13 +279,104 @@ export async function listNotifications(
        LEFT JOIN child_guardians cg ON cg.id = cgl.guardian_id
        WHERE cir.status IN ('scheduled', 'missed')
          AND cir.next_scheduled_date IS NOT NULL
-         AND cir.next_scheduled_date < CURDATE()
+         AND cir.next_scheduled_date <= DATE_ADD(CURDATE(), INTERVAL 14 DAY)
          AND (cp.patient_user_id = :userId OR cg.linked_user_id = :userId)
        GROUP BY cir.id
        ORDER BY cir.next_scheduled_date DESC
        LIMIT 40`,
       { userId },
     ).catch(() => []);
+
+    const motherAppointmentAlerts = await query<Record<string, unknown>[]>(
+      `SELECT CONCAT('appointment-', ca.id) AS id,
+              CASE
+                WHEN DATE(ca.scheduled_at) < CURDATE() THEN 'missed_appointment'
+                ELSE 'upcoming_appointment'
+              END AS type,
+              CASE
+                WHEN DATE(ca.scheduled_at) < CURDATE()
+                  THEN CONCAT('Missed clinic visit: ', COALESCE(NULLIF(ca.purpose, ''), ca.appointment_type))
+                ELSE CONCAT('Clinic visit: ', COALESCE(NULLIF(ca.purpose, ''), ca.appointment_type))
+              END AS title,
+              CASE
+                WHEN DATE(ca.scheduled_at) < CURDATE()
+                  THEN CONCAT('A clinic visit is overdue for ', COALESCE(cp.full_name, 'your child'))
+                ELSE CONCAT(
+                  COALESCE(cp.full_name, 'Your child'),
+                  ' has a clinic visit on ',
+                  DATE_FORMAT(ca.scheduled_at, '%d/%m/%Y')
+                )
+              END AS message,
+              'child_profile' AS resourceType,
+              ca.child_id AS resourceId,
+              CASE
+                WHEN DATE(ca.scheduled_at) < CURDATE() THEN 'warning'
+                ELSE 'info'
+              END AS severity,
+              NULL AS readAt,
+              ca.scheduled_at AS createdAt,
+              'derived' AS source
+       FROM child_appointments ca
+       JOIN child_profiles cp ON cp.id = ca.child_id
+       LEFT JOIN child_guardian_links cgl ON cgl.child_id = cp.id
+       LEFT JOIN child_guardians cg ON cg.id = cgl.guardian_id
+       WHERE ca.status IN ('scheduled', 'rescheduled')
+         AND ca.scheduled_at IS NOT NULL
+         AND DATE(ca.scheduled_at) <= DATE_ADD(CURDATE(), INTERVAL 14 DAY)
+         AND (cp.patient_user_id = :userId OR cg.linked_user_id = :userId)
+       GROUP BY ca.id
+       ORDER BY ca.scheduled_at DESC
+       LIMIT 40`,
+      { userId },
+    ).catch(() => []);
+
+    const motherClinicVisitAlerts = await query<Record<string, unknown>[]>(
+      `SELECT CONCAT('clinic-visit-', ccv.id) AS id,
+              CASE
+                WHEN ccv.next_visit_date < CURDATE() THEN 'missed_clinic_visit'
+                ELSE 'upcoming_clinic_visit'
+              END AS type,
+              CASE
+                WHEN ccv.next_visit_date < CURDATE()
+                  THEN 'Return clinic visit overdue'
+                ELSE 'Return clinic visit coming up'
+              END AS title,
+              CASE
+                WHEN ccv.next_visit_date < CURDATE()
+                  THEN CONCAT('A return visit is overdue for ', COALESCE(cp.full_name, 'your child'))
+                ELSE CONCAT(
+                  COALESCE(cp.full_name, 'Your child'),
+                  ' should return to clinic by ',
+                  DATE_FORMAT(ccv.next_visit_date, '%d/%m/%Y')
+                )
+              END AS message,
+              'child_profile' AS resourceType,
+              ccv.child_id AS resourceId,
+              CASE
+                WHEN ccv.next_visit_date < CURDATE() THEN 'warning'
+                ELSE 'info'
+              END AS severity,
+              NULL AS readAt,
+              ccv.next_visit_date AS createdAt,
+              'derived' AS source
+       FROM child_clinic_visits ccv
+       JOIN child_profiles cp ON cp.id = ccv.child_id
+       LEFT JOIN child_guardian_links cgl ON cgl.child_id = cp.id
+       LEFT JOIN child_guardians cg ON cg.id = cgl.guardian_id
+       WHERE ccv.next_visit_date IS NOT NULL
+         AND ccv.next_visit_date <= DATE_ADD(CURDATE(), INTERVAL 14 DAY)
+         AND (cp.patient_user_id = :userId OR cg.linked_user_id = :userId)
+       GROUP BY ccv.id
+       ORDER BY ccv.next_visit_date DESC
+       LIMIT 40`,
+      { userId },
+    ).catch(() => []);
+
+    immunizationAlerts = [
+      ...immunizationAlerts,
+      ...motherAppointmentAlerts,
+      ...motherClinicVisitAlerts,
+    ];
   } else if (isCaregiver(user)) {
     referralAlerts = await query<Record<string, unknown>[]>(
       `SELECT CONCAT('referral-', r.id) AS id,
@@ -314,12 +432,30 @@ export async function listNotifications(
 
     immunizationAlerts = await query<Record<string, unknown>[]>(
       `SELECT CONCAT('immunization-', cir.id) AS id,
-              'missed_immunization' AS type,
-              CONCAT('Missed immunization: ', cir.vaccine_type) AS title,
-              CONCAT('A scheduled immunization is overdue for ', COALESCE(cp.full_name, CONCAT('child #', cir.child_id))) AS message,
-              'child_immunization' AS resourceType,
-              cir.id AS resourceId,
-              'warning' AS severity,
+              CASE
+                WHEN cir.next_scheduled_date < CURDATE() THEN 'missed_immunization'
+                ELSE 'upcoming_immunization'
+              END AS type,
+              CASE
+                WHEN cir.next_scheduled_date < CURDATE()
+                  THEN CONCAT('Missed immunization: ', cir.vaccine_type)
+                ELSE CONCAT('Immunization due: ', cir.vaccine_type)
+              END AS title,
+              CASE
+                WHEN cir.next_scheduled_date < CURDATE()
+                  THEN CONCAT('A scheduled immunization is overdue for ', COALESCE(cp.full_name, CONCAT('child #', cir.child_id)))
+                ELSE CONCAT(
+                  COALESCE(cp.full_name, CONCAT('Child #', cir.child_id)),
+                  ' has a vaccine scheduled on ',
+                  DATE_FORMAT(cir.next_scheduled_date, '%d/%m/%Y')
+                )
+              END AS message,
+              'child_profile' AS resourceType,
+              cir.child_id AS resourceId,
+              CASE
+                WHEN cir.next_scheduled_date < CURDATE() THEN 'warning'
+                ELSE 'info'
+              END AS severity,
               NULL AS readAt,
               COALESCE(cir.next_scheduled_date, cir.created_at) AS createdAt,
               'derived' AS source
@@ -327,7 +463,7 @@ export async function listNotifications(
        JOIN child_profiles cp ON cp.id = cir.child_id
        WHERE cir.status IN ('scheduled', 'missed')
          AND cir.next_scheduled_date IS NOT NULL
-         AND cir.next_scheduled_date < CURDATE()
+         AND cir.next_scheduled_date <= DATE_ADD(CURDATE(), INTERVAL 14 DAY)
          AND cp.patient_user_id IN (
            SELECT patient_user_id FROM patient_links
            WHERE linked_user_id = :userId AND status = 'active'
@@ -336,17 +472,60 @@ export async function listNotifications(
        LIMIT 40`,
       { userId },
     ).catch(() => []);
+
+    const caregiverAppointmentAlerts = await query<Record<string, unknown>[]>(
+      `SELECT CONCAT('appointment-', ca.id) AS id,
+              CASE
+                WHEN DATE(ca.scheduled_at) < CURDATE() THEN 'missed_appointment'
+                ELSE 'upcoming_appointment'
+              END AS type,
+              CASE
+                WHEN DATE(ca.scheduled_at) < CURDATE()
+                  THEN CONCAT('Missed clinic visit: ', COALESCE(NULLIF(ca.purpose, ''), ca.appointment_type))
+                ELSE CONCAT('Clinic visit: ', COALESCE(NULLIF(ca.purpose, ''), ca.appointment_type))
+              END AS title,
+              CONCAT(
+                COALESCE(cp.full_name, CONCAT('Child #', ca.child_id)),
+                ' — ',
+                DATE_FORMAT(ca.scheduled_at, '%d/%m/%Y')
+              ) AS message,
+              'child_profile' AS resourceType,
+              ca.child_id AS resourceId,
+              CASE
+                WHEN DATE(ca.scheduled_at) < CURDATE() THEN 'warning'
+                ELSE 'info'
+              END AS severity,
+              NULL AS readAt,
+              ca.scheduled_at AS createdAt,
+              'derived' AS source
+       FROM child_appointments ca
+       JOIN child_profiles cp ON cp.id = ca.child_id
+       WHERE ca.status IN ('scheduled', 'rescheduled')
+         AND ca.scheduled_at IS NOT NULL
+         AND DATE(ca.scheduled_at) <= DATE_ADD(CURDATE(), INTERVAL 14 DAY)
+         AND cp.patient_user_id IN (
+           SELECT patient_user_id FROM patient_links
+           WHERE linked_user_id = :userId AND status = 'active'
+         )
+       ORDER BY ca.scheduled_at DESC
+       LIMIT 40`,
+      { userId },
+    ).catch(() => []);
+
+    immunizationAlerts = [...immunizationAlerts, ...caregiverAppointmentAlerts];
   }
 
   return [...stored, ...referralAlerts, ...profileAlerts, ...immunizationAlerts]
     .map((notification) => {
       if (notification.source === 'stored') return notification;
       const key = String(notification.id);
+      if (deletedKeys.has(key)) return null;
       const dismissedAt = dismissedAtByKey.get(key);
       if (!dismissedAt) return notification;
       return { ...notification, readAt: dismissedAt };
     })
-    .filter((notification) => {
+    .filter((notification): notification is Record<string, unknown> => {
+      if (!notification) return false;
       if (filters.status === 'read' && !notification.readAt) return false;
       if (filters.status === 'unread' && notification.readAt) return false;
       if (
@@ -382,12 +561,52 @@ export async function markNotificationRead(id: string | number, userId: number) 
   }
 
   await pool.query(
-    `INSERT INTO notification_dismissals (user_id, source_key, dismissed_at)
-     VALUES (?, ?, NOW())
-     ON DUPLICATE KEY UPDATE dismissed_at = VALUES(dismissed_at)`,
+    `INSERT INTO notification_dismissals (user_id, source_key, dismissed_at, is_deleted)
+     VALUES (?, ?, NOW(), 0)
+     ON DUPLICATE KEY UPDATE
+       dismissed_at = VALUES(dismissed_at),
+       is_deleted = IF(is_deleted = 1, 1, 0)`,
     [userId, key],
   );
   return true;
+}
+
+export async function deleteNotification(id: string | number, userId: number) {
+  const key = String(id);
+  const numeric = Number(key);
+  if (Number.isFinite(numeric) && numeric > 0 && /^\d+$/.test(key)) {
+    const [result] = await pool.query(
+      `DELETE FROM notifications WHERE id = ? AND user_id = ?`,
+      [numeric, userId],
+    );
+    return Number((result as { affectedRows?: number }).affectedRows || 0) > 0;
+  }
+
+  await pool.query(
+    `INSERT INTO notification_dismissals (user_id, source_key, dismissed_at, is_deleted)
+     VALUES (?, ?, NOW(), 1)
+     ON DUPLICATE KEY UPDATE dismissed_at = VALUES(dismissed_at), is_deleted = 1`,
+    [userId, key],
+  );
+  return true;
+}
+
+export async function deleteAllNotifications(user: NotificationUser) {
+  const unreadAndRead = await listNotifications(user, { status: 'all' });
+
+  const [result] = await pool.query(
+    `DELETE FROM notifications WHERE user_id = ?`,
+    [user.id],
+  );
+
+  for (const notification of unreadAndRead) {
+    const id = String(notification.id ?? '');
+    if (!/^\d+$/.test(id)) {
+      await deleteNotification(id, user.id);
+    }
+  }
+
+  return Number((result as { affectedRows?: number }).affectedRows || 0);
 }
 
 export async function markAllNotificationsRead(user: NotificationUser) {

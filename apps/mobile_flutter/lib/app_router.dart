@@ -2,15 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'services/auth_controller.dart';
+import 'models/models.dart';
 import 'screens/care/care_screens.dart';
 import 'screens/campaigns_screen.dart';
 import 'screens/chat/chat_screens.dart';
 import 'screens/children_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/incident_detail_screen.dart';
 import 'screens/notifications_screen.dart';
 import 'screens/outbreaks_screen.dart';
 import 'screens/patients_screen.dart';
+import 'screens/ward_mother_detail_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/result_screen.dart';
 import 'screens/suggestion_box_screen.dart';
@@ -115,6 +118,65 @@ GoRouter createRouter(AuthController auth) {
                     path: 'playground',
                     builder: (context, state) => const PlaygroundScreen(),
                   ),
+                  GoRoute(
+                    path: 'healthy-child',
+                    builder: (context, state) => const MotherCareTipsScreen(),
+                    routes: [
+                      GoRoute(
+                        path: 'new',
+                        builder: (context, state) => const CreateCareTipScreen(),
+                      ),
+                      GoRoute(
+                        path: ':tipId',
+                        builder: (context, state) {
+                          final tipId =
+                              int.tryParse(state.pathParameters['tipId'] ?? '') ??
+                                  0;
+                          return MotherCareTipDetailScreen(tipId: tipId);
+                        },
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'visits-vaccines',
+                    builder: (context, state) => const VisitsVaccinesScreen(),
+                    routes: [
+                      GoRoute(
+                        path: 'new',
+                        builder: (context, state) =>
+                            const CreateScheduleItemScreen(),
+                      ),
+                      GoRoute(
+                        path: ':itemId',
+                        builder: (context, state) {
+                          final itemId = Uri.decodeComponent(
+                            state.pathParameters['itemId'] ?? '',
+                          );
+                          final extra = state.extra;
+                          final seed = extra is ChildScheduleItem ? extra : null;
+                          return VisitsVaccinesDetailScreen(
+                            itemId: itemId,
+                            initialItem: seed,
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                  GoRoute(
+                    path: 'pregnancy-videos',
+                    builder: (context, state) =>
+                        const PregnancyCareVideosScreen(),
+                    routes: [
+                      GoRoute(
+                        path: ':videoId',
+                        builder: (context, state) {
+                          final videoId =
+                              state.pathParameters['videoId'] ?? '';
+                          return PregnancyVideoPlayerScreen(videoId: videoId);
+                        },
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ],
@@ -144,7 +206,19 @@ GoRouter createRouter(AuthController auth) {
       ),
       GoRoute(
         path: '/notifications',
-        builder: (context, state) => const NotificationsScreen(),
+        builder: (context, state) {
+          final focus = state.uri.queryParameters['focus'];
+          return NotificationsScreen(
+            focusCareAlerts: focus == 'care',
+          );
+        },
+      ),
+      GoRoute(
+        path: '/incidents/:incidentId',
+        builder: (context, state) {
+          final id = int.tryParse(state.pathParameters['incidentId'] ?? '') ?? 0;
+          return IncidentDetailScreen(incidentId: id);
+        },
       ),
       GoRoute(
         path: '/suggestions',
@@ -181,6 +255,23 @@ GoRouter createRouter(AuthController auth) {
       GoRoute(
         path: '/patients',
         builder: (context, state) => const PatientsScreen(),
+        routes: [
+          GoRoute(
+            path: ':patientUserId',
+            builder: (context, state) {
+              final id = int.tryParse(
+                    state.pathParameters['patientUserId'] ?? '',
+                  ) ??
+                  0;
+              final extra = state.extra;
+              final seed = extra is PatientSummary ? extra : null;
+              return WardMotherDetailScreen(
+                patientUserId: id,
+                seed: seed,
+              );
+            },
+          ),
+        ],
       ),
     ],
   );

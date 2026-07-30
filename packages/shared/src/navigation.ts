@@ -268,6 +268,15 @@ export const APP_NAV_ITEMS: NavItem[] = [
     icon: 'campaigns',
   },
   {
+    id: 'care-tips',
+    href: '/care-tips',
+    label: 'Mother care tips',
+    description: 'Teach mothers how to keep children healthy and fit',
+    permissions: ['care_tip:manage'],
+    section: 'clinical',
+    icon: 'careTips',
+  },
+  {
     id: 'settings',
     href: '/settings',
     label: 'Settings',

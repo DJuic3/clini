@@ -37,6 +37,7 @@ const ICONS: Record<string, string> = {
   audit: '◷',
   banners: '▣',
   campaigns: '⚑',
+  careTips: '♡',
   settings: '◇',
 };
 

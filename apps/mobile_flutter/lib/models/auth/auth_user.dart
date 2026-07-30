@@ -38,12 +38,17 @@ class AuthUser {
       permissions.contains('user:manage');
   bool get canMessage => permissions.contains('message:use');
   bool get canReportIncident => permissions.contains('incident:create');
+  bool get canCreateCareTips =>
+      permissions.contains('care_tip:create') ||
+      permissions.contains('care_tip:manage') ||
+      isCaregiver;
   bool get canViewOutbreaks =>
       permissions.contains('pilot:read') || isMother || isCaregiver;
   bool get canViewChildren =>
       permissions.contains('baby_clinic:read') ||
       permissions.contains('profile:read_own') ||
-      isMother;
+      isMother ||
+      isCaregiver;
 
   String get roleLabel {
     const labels = {

@@ -330,11 +330,64 @@ class ApiClient {
     return users;
   }
 
+  Future<PatientSummary> getPatient(int userId) async {
+    final data = await request('/users/$userId');
+    return PatientSummary.fromJson(data['user'] as Map<String, dynamic>);
+  }
+
+  Future<PatientHealthSummary> getPatientHealthSummary(int userId) async {
+    final data = await request('/users/$userId/health-summary');
+    return PatientHealthSummary.fromJson(
+      data['summary'] as Map<String, dynamic>,
+    );
+  }
+
   Future<List<ChildSummary>> listMyChildren() async {
     final data = await request('/children/mine');
     return (data['children'] as List<dynamic>? ?? const [])
         .map((row) => ChildSummary.fromJson(row as Map<String, dynamic>))
         .toList();
+  }
+
+  Future<List<ChildScheduleItem>> listMyChildSchedule({int daysAhead = 30}) async {
+    final data = await request('/children/mine/schedule?daysAhead=$daysAhead');
+    return (data['items'] as List<dynamic>? ?? const [])
+        .map((row) => ChildScheduleItem.fromJson(row as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<String> createMyChildScheduleItem({
+    required String kind,
+    required int childId,
+    required String dueAt,
+    required String title,
+    String? doseLabel,
+    String? notes,
+    String? appointmentType,
+    String? visitType,
+  }) async {
+    final data = await request(
+      '/children/mine/schedule',
+      method: 'POST',
+      body: {
+        'kind': kind,
+        'childId': childId,
+        'dueAt': dueAt,
+        'title': title,
+        'doseLabel': ?doseLabel,
+        'notes': ?notes,
+        'appointmentType': ?appointmentType,
+        'visitType': ?visitType,
+      },
+    );
+    return data['itemId']?.toString() ?? '';
+  }
+
+  Future<ChildScheduleItem> getMyChildScheduleItem(String itemId) async {
+    // Keep hyphens readable for Express `:itemId` (e.g. clinic-visit-3).
+    final safeId = Uri.encodeComponent(itemId).replaceAll('%2D', '-');
+    final data = await request('/children/mine/schedule/$safeId');
+    return ChildScheduleItem.fromJson(data['item'] as Map<String, dynamic>);
   }
 
   Future<ChildDetail> getMyChild(int childId) async {
@@ -366,6 +419,22 @@ class ApiClient {
       },
     );
     return (data['incidentId'] as num).toInt();
+  }
+
+  Future<CareIncident> getIncident(int incidentId) async {
+    final data = await request('/incidents/$incidentId');
+    final raw = data['incident'];
+    if (raw is! Map) {
+      throw ApiException('Incident details unavailable');
+    }
+    return CareIncident.fromJson(Map<String, dynamic>.from(raw));
+  }
+
+  Future<List<CareIncident>> listIncidents() async {
+    final data = await request('/incidents');
+    return (data['incidents'] as List<dynamic>? ?? const [])
+        .map((row) => CareIncident.fromJson(row as Map<String, dynamic>))
+        .toList();
   }
 
   Future<Map<String, dynamic>> sendSos({String? note}) async {
@@ -551,6 +620,15 @@ class ApiClient {
     await request('/notifications/$encoded/read', method: 'PATCH');
   }
 
+  Future<void> deleteNotification(String id) async {
+    final encoded = Uri.encodeComponent(id);
+    await request('/notifications/$encoded', method: 'DELETE');
+  }
+
+  Future<void> deleteAllNotifications() async {
+    await request('/notifications', method: 'DELETE');
+  }
+
   Future<void> markAllNotificationsRead() async {
     await request('/notifications/read-all', method: 'PATCH');
   }
@@ -586,6 +664,106 @@ class ApiClient {
     return (data['campaigns'] as List<dynamic>? ?? const [])
         .map((row) => Campaign.fromJson(row as Map<String, dynamic>))
         .toList();
+  }
+
+  Future<List<MotherCareTip>> listActiveCareTips() async {
+    final data = await request('/care-tips/active');
+    return (data['tips'] as List<dynamic>? ?? const [])
+        .map((row) => MotherCareTip.fromJson(row as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<MotherCareTip> getActiveCareTip(int tipId) async {
+    final data = await request('/care-tips/active/$tipId');
+    return MotherCareTip.fromJson(data['tip'] as Map<String, dynamic>);
+  }
+
+  Future<int> createCareTip({
+    required String title,
+    String? summary,
+    required String body,
+    required String category,
+    String audience = 'mother',
+    bool notifyAudience = true,
+    bool isActive = true,
+  }) async {
+    final data = await request(
+      '/care-tips',
+      method: 'POST',
+      body: {
+        'title': title,
+        'summary': ?summary,
+        'body': body,
+        'category': category,
+        'audience': audience,
+        'notifyAudience': notifyAudience,
+        'isActive': isActive,
+      },
+    );
+    return (data['tipId'] as num).toInt();
+  }
+
+  Future<void> uploadCareTipImage(int tipId, String filePath) async {
+    final token = await _session.getToken();
+    final request = http.MultipartRequest('POST', _uri('/care-tips/$tipId/image'));
+    if (token != null && token.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    final uploadName = _imageUploadFileName(filePath);
+    request.files.add(
+      await http.MultipartFile.fromPath(
+        'image',
+        filePath,
+        filename: uploadName,
+        contentType: _imageMediaType(filePath, fileName: uploadName),
+      ),
+    );
+    final streamed =
+        await _http.send(request).timeout(const Duration(seconds: 30));
+    final response = await http.Response.fromStream(streamed);
+    Map<String, dynamic> decoded;
+    try {
+      decoded = response.body.isEmpty
+          ? <String, dynamic>{}
+          : jsonDecode(response.body) as Map<String, dynamic>;
+    } on FormatException {
+      throw ApiException('Unable to upload tip image (${response.statusCode})');
+    }
+    if (response.statusCode == 401) {
+      await onUnauthorized?.call();
+      throw AuthException();
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException(
+        decoded['error']?.toString() ??
+            'Unable to upload tip image (${response.statusCode})',
+      );
+    }
+  }
+
+  Future<Uint8List> fetchCareTipImageBytes(String imageUrl) async {
+    final path = imageUrl.startsWith('http')
+        ? Uri.parse(imageUrl).path +
+            (Uri.parse(imageUrl).hasQuery ? '?${Uri.parse(imageUrl).query}' : '')
+        : imageUrl;
+    final token = await _session.getToken();
+    final response = await _http
+        .get(
+          path.startsWith('http') ? Uri.parse(imageUrl) : _uri(path),
+          headers: {
+            if (token != null && token.isNotEmpty)
+              'Authorization': 'Bearer $token',
+          },
+        )
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode == 401) {
+      await onUnauthorized?.call();
+      throw AuthException();
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException('Care tip image unavailable (${response.statusCode})');
+    }
+    return response.bodyBytes;
   }
 
   Future<WardOverview> getMyWard() async {

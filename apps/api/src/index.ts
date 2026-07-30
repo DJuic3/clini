@@ -28,6 +28,7 @@ import campaignRoutes from './routes/campaigns';
 import outbreakRoutes from './routes/outbreaks';
 import playgroundRoutes from './routes/playground';
 import suggestionRoutes from './routes/suggestions';
+import careTipRoutes from './routes/careTips';
 
 const app = express();
 
@@ -74,6 +75,7 @@ app.use('/monitoring', monitoringRoutes);
 app.use('/outbreaks', outbreakRoutes);
 app.use('/playground', playgroundRoutes);
 app.use('/suggestions', suggestionRoutes);
+app.use('/care-tips', careTipRoutes);
 app.use('/settings', settingsRoutes);
 app.use('/notifications', notificationRoutes);
 app.use('/ai-admin', aiAdminRoutes);

@@ -234,11 +234,15 @@ class ProfileScreen extends StatelessWidget {
                   subtitle: 'Message your care team',
                   onTap: () => context.go('/chat'),
                 ),
-              if (user.isMother)
+              if (user.isMother || user.isCaregiver)
                 _SettingsTile(
                   icon: Icons.child_care_outlined,
-                  title: 'My children',
-                  subtitle: 'Open child health profiles',
+                  title: user.isCaregiver && !user.isMother
+                      ? 'Linked children'
+                      : 'My children',
+                  subtitle: user.isCaregiver && !user.isMother
+                      ? 'Children in your wards and facility'
+                      : 'Open child health profiles',
                   onTap: () => context.go('/children'),
                 ),
               if (user.canCreateEncounter)

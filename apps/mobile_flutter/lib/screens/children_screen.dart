@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../models/models.dart';
 import '../services/api_client.dart';
+import '../services/auth_controller.dart';
 import '../theme/app_theme.dart';
 import 'shell_screen.dart';
 
@@ -70,8 +71,14 @@ class _ChildrenScreenState extends State<ChildrenScreen>
 
   @override
   Widget build(BuildContext context) {
+    final user = context.watch<AuthController>().user;
+    final isCaregiver = user?.isCaregiver == true && user?.isMother != true;
+
     return Scaffold(
-      appBar: brandAppBar(context, 'My children'),
+      appBar: brandAppBar(
+        context,
+        isCaregiver ? 'Linked children' : 'My children',
+      ),
       body: FutureBuilder<List<ChildSummary>>(
         future: _future,
         builder: (context, snapshot) {
@@ -109,35 +116,96 @@ class _ChildrenScreenState extends State<ChildrenScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      width: 72,
-                      height: 72,
+                      width: isCaregiver ? 56 : 72,
+                      height: isCaregiver ? 56 : 72,
                       decoration: BoxDecoration(
                         color: AppColors.primary.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(22),
+                        borderRadius: BorderRadius.circular(isCaregiver ? 16 : 22),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.child_care_rounded,
                         color: AppColors.primary,
-                        size: 36,
+                        size: isCaregiver ? 28 : 36,
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'No child linked yet',
+                    const SizedBox(height: 14),
+                    Text(
+                      isCaregiver
+                          ? 'No children in your wards yet'
+                          : 'No child linked yet',
                       style: TextStyle(
                         fontWeight: FontWeight.w800,
-                        fontSize: 15,
+                        fontSize: isCaregiver ? 14 : 15,
                         color: AppColors.ink,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Ask your caregiver or clinic to link your child’s health profile to this account.',
+                    const SizedBox(height: 6),
+                    Text(
+                      isCaregiver
+                          ? 'Children from mothers in your assigned wards or facility will appear here.'
+                          : 'Ask your caregiver or clinic to link your child’s health profile to this account.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.muted, height: 1.45),
+                      style: TextStyle(
+                        color: AppColors.muted,
+                        height: 1.4,
+                        fontSize: isCaregiver ? 12 : 13.5,
+                      ),
                     ),
                   ],
                 ),
+              ),
+            );
+          }
+
+          if (isCaregiver) {
+            return RefreshIndicator(
+              onRefresh: _reload,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+                children: [
+                  Text(
+                    '${children.length} child${children.length == 1 ? '' : 'ren'} in your wards',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      color: AppColors.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    user?.wardLabel.isNotEmpty == true
+                        ? user!.wardLabel
+                        : (user?.facilityName ?? 'Facility coverage'),
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 11.5,
+                      height: 1.3,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < children.length; i++) ...[
+                          if (i > 0)
+                            const Divider(height: 1, color: AppColors.border),
+                          _CaregiverChildRow(
+                            child: children[i],
+                            onTap: () =>
+                                context.push('/children/${children[i].id}'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
               ),
             );
           }
@@ -203,10 +271,15 @@ class _ChildrenScreenState extends State<ChildrenScreen>
                                       ),
                                   ],
                                 ),
-                                if (child.facilityName != null) ...[
+                                if (child.wardName != null ||
+                                    child.facilityName != null) ...[
                                   const SizedBox(height: 8),
                                   Text(
-                                    child.facilityName!,
+                                    [
+                                      if (child.wardName != null) child.wardName!,
+                                      if (child.facilityName != null)
+                                        child.facilityName!,
+                                    ].join(' · '),
                                     style: const TextStyle(
                                       color: AppColors.muted,
                                       fontSize: 12.5,
@@ -310,11 +383,18 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                     icon: const Icon(Icons.arrow_back_rounded),
                     color: Colors.white,
                     onPressed: () {
-                      if (context.canPop()) {
-                        context.pop();
-                      } else {
-                        context.go('/children');
+                      final navigator = Navigator.maybeOf(context);
+                      if (navigator != null && navigator.canPop()) {
+                        navigator.pop();
+                        return;
                       }
+                      try {
+                        if (context.canPop()) {
+                          context.pop();
+                          return;
+                        }
+                      } catch (_) {}
+                      context.go('/children');
                     },
                   ),
                   flexibleSpace: FlexibleSpaceBar(
@@ -629,6 +709,36 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                       ),
                       const SizedBox(height: 12),
                       _ProfileSection(
+                        icon: Icons.event_note_outlined,
+                        title: 'Upcoming visits & vaccines',
+                        emptyText: 'No visits or vaccines due in the next 30 days',
+                        isEmpty: child.upcoming.isEmpty,
+                        child: Column(
+                          children: child.upcoming.take(8).map((row) {
+                            final title = (row['title'] ?? 'Scheduled item')
+                                .toString();
+                            final kind = (row['kind'] ?? 'appointment').toString();
+                            final due = (row['dueAt'] ?? row['due_at'])
+                                ?.toString()
+                                .split('T')
+                                .first;
+                            final overdue = row['overdue'] == true;
+                            final subtitle = overdue
+                                ? 'Overdue${due != null ? ' · $due' : ''}'
+                                : (due ?? 'Date TBD');
+                            return _TimelineRow(
+                              title: title,
+                              subtitle: subtitle,
+                              icon: kind == 'immunization'
+                                  ? Icons.vaccines_outlined
+                                  : Icons.event_available_outlined,
+                              tone: overdue ? AppColors.danger : AppColors.primary,
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _ProfileSection(
                         icon: Icons.vaccines_outlined,
                         title: 'Immunizations',
                         emptyText: 'No immunizations recorded',
@@ -640,15 +750,35 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                                     row['vaccine_type'] ??
                                     'Vaccine')
                                 .toString();
-                            final date = (row['date_given'] ?? row['dateGiven'])
+                            final status = (row['status'] ?? '').toString();
+                            final given = (row['date_given'] ?? row['dateGiven'])
                                 ?.toString()
                                 .split('T')
                                 .first;
+                            final next = (row['next_scheduled_date'] ??
+                                    row['nextScheduledDate'])
+                                ?.toString()
+                                .split('T')
+                                .first;
+                            final subtitle = given != null
+                                ? 'Given $given'
+                                : next != null
+                                    ? 'Due $next${status.isNotEmpty ? ' · $status' : ''}'
+                                    : (status.isNotEmpty
+                                        ? status
+                                        : 'Date not recorded');
+                            final isDue = status == 'scheduled' || status == 'missed';
                             return _TimelineRow(
                               title: vaccine,
-                              subtitle: date != null ? 'Given $date' : 'Date not recorded',
-                              icon: Icons.check_circle_outline,
-                              tone: AppColors.ok,
+                              subtitle: subtitle,
+                              icon: isDue
+                                  ? Icons.schedule_outlined
+                                  : Icons.check_circle_outline,
+                              tone: status == 'missed'
+                                  ? AppColors.danger
+                                  : isDue
+                                      ? AppColors.warn
+                                      : AppColors.ok,
                             );
                           }).toList(),
                         ),
@@ -662,6 +792,7 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                         child: Column(
                           children: child.appointments.take(5).map((row) {
                             final reason = (row['reason'] ??
+                                    row['purpose'] ??
                                     row['appointment_type'] ??
                                     'Clinic visit')
                                 .toString();
@@ -669,11 +800,19 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                                 ?.toString()
                                 .split('T')
                                 .first;
+                            final status = (row['status'] ?? '').toString();
+                            final parts = <String>[
+                              ?when,
+                              if (status.isNotEmpty) status,
+                            ];
                             return _TimelineRow(
                               title: reason,
-                              subtitle: when ?? 'Schedule TBD',
+                              subtitle:
+                                  parts.isEmpty ? 'Schedule TBD' : parts.join(' · '),
                               icon: Icons.calendar_today_outlined,
-                              tone: AppColors.primary,
+                              tone: status == 'missed'
+                                  ? AppColors.danger
+                                  : AppColors.primary,
                             );
                           }).toList(),
                         ),
@@ -685,6 +824,99 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _CaregiverChildRow extends StatelessWidget {
+  const _CaregiverChildRow({
+    required this.child,
+    required this.onTap,
+  });
+
+  final ChildSummary child;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasFlags =
+        child.activeRiskFlags != null && child.activeRiskFlags!.trim().isNotEmpty;
+    final meta = <String>[
+      if (child.ageYears != null) '${child.ageYears} yrs',
+      if (child.sex != null) _titleCase(child.sex!),
+      if (hasFlags) 'Risk',
+    ].join(' · ');
+    final place = [
+      if (child.wardName != null && child.wardName!.trim().isNotEmpty)
+        child.wardName!,
+      if (child.facilityName != null && child.facilityName!.trim().isNotEmpty)
+        child.facilityName!,
+    ].join(' · ');
+
+    return Material(
+      color: Colors.white,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+          child: Row(
+            children: [
+              _ChildAvatar(name: child.fullName, size: 38),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      child.fullName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                        height: 1.2,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    if (meta.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        meta,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: hasFlags ? AppColors.warn : AppColors.muted,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          height: 1.25,
+                        ),
+                      ),
+                    ],
+                    if (place.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        place,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.muted,
+                          fontSize: 10.5,
+                          height: 1.25,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.muted,
+                size: 18,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

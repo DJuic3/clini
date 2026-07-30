@@ -118,6 +118,7 @@ export async function getIncidentById(id: number) {
   const rows = await query<Record<string, unknown>[]>(
     `SELECT i.*,
             mother.full_name AS mother_name,
+            mother.phone AS mother_phone,
             cp.full_name AS child_name,
             f.name AS facility_name,
             creator.full_name AS created_by_name,

@@ -42,7 +42,7 @@ class AppConfig {
   /// Update when DHCP changes, or pass `--dart-define=LOCAL_API_HOST=x.x.x.x`.
   static const localApiHost = String.fromEnvironment(
     'LOCAL_API_HOST',
-    defaultValue: '10.117.226.178',
+    defaultValue: '10.251.82.224',
   );
 
   static String? _resolvedApiBaseUrl;

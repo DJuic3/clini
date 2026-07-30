@@ -97,26 +97,54 @@ class _TriageScreenState extends State<TriageScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Triage')),
+      appBar: AppBar(
+        title: Text(
+          widget.patientUserId != null ? 'Add symptoms' : 'Triage',
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 40),
         children: [
+          if (widget.patientUserId != null) ...[
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFECFDF5),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFA7F3D0)),
+              ),
+              child: const Text(
+                'Recording symptoms for this ward mother or her under-5 child.',
+                style: TextStyle(
+                  color: Color(0xFF065F46),
+                  fontSize: 11.5,
+                  height: 1.35,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           const Text(
             'Select symptoms',
             style: TextStyle(
-              fontSize: 17,
+              fontSize: 14,
               fontWeight: FontWeight.w800,
               color: AppColors.ink,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           Text(
             widget.patientUserId != null
-                ? 'Triage for a linked patient. Tap all that apply, then assess risk.'
-                : 'Large buttons for maternal and under-5 child triage. Tap all that apply, then assess risk.',
-            style: const TextStyle(color: AppColors.muted, height: 1.4),
+                ? 'Tap all that apply for this mother or child, then assess risk.'
+                : 'Tap all that apply for maternal or under-5 triage, then assess risk.',
+            style: const TextStyle(
+              color: AppColors.muted,
+              height: 1.35,
+              fontSize: 12,
+            ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
@@ -126,7 +154,7 @@ class _TriageScreenState extends State<TriageScreen> {
                   onTap: () => setState(() => _encounterType = 'maternal'),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
                 child: _TypeButton(
                   label: 'Child under 5',
@@ -137,51 +165,55 @@ class _TriageScreenState extends State<TriageScreen> {
             ],
           ),
           if (_encounterType == 'child') ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             const Text(
               'Child age in years (0-5)',
               style: TextStyle(
                 color: AppColors.muted,
                 fontWeight: FontWeight.w700,
+                fontSize: 12,
               ),
             ),
             const SizedBox(height: 6),
             TextField(
               controller: _ageYears,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(hintText: 'Example: 2'),
+              style: const TextStyle(fontSize: 14),
+              decoration: const InputDecoration(
+                hintText: 'Example: 2',
+                hintStyle: TextStyle(fontSize: 13),
+              ),
             ),
           ],
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           ..._symptoms.map((item) {
             final active = _selected[item.key] == true;
             return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.only(bottom: 8),
               child: Material(
                 color: active ? AppColors.primary : AppColors.card,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(12),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(12),
                   onTap: () => setState(
                     () => _selected[item.key] = !active,
                   ),
                   child: Container(
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(
-                      vertical: 18,
-                      horizontal: 16,
+                      vertical: 12,
+                      horizontal: 14,
                     ),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: active ? AppColors.primary : AppColors.border,
-                        width: 2,
                       ),
                     ),
                     child: Text(
                       item.label,
                       style: TextStyle(
-                        fontSize: 17,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                         color: active ? Colors.white : AppColors.ink,
                       ),
@@ -191,16 +223,20 @@ class _TriageScreenState extends State<TriageScreen> {
               ),
             );
           }),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.warn,
+              textStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
             ),
             onPressed: _loading ? null : _submit,
             child: _loading
                 ? const SizedBox(
-                    height: 22,
-                    width: 22,
+                    height: 20,
+                    width: 20,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
                       color: Colors.white,
@@ -209,8 +245,11 @@ class _TriageScreenState extends State<TriageScreen> {
                 : const Text('Assess risk'),
           ),
           if (_error != null) ...[
-            const SizedBox(height: 12),
-            Text(_error!, style: const TextStyle(color: AppColors.danger)),
+            const SizedBox(height: 10),
+            Text(
+              _error!,
+              style: const TextStyle(color: AppColors.danger, fontSize: 12.5),
+            ),
           ],
         ],
       ),
@@ -233,24 +272,24 @@ class _TypeButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: active ? AppColors.primary : AppColors.card,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
+          padding: const EdgeInsets.symmetric(vertical: 11),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: active ? AppColors.primary : AppColors.border,
-              width: 2,
             ),
           ),
           child: Text(
             label,
             style: TextStyle(
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
               color: active ? Colors.white : AppColors.ink,
             ),
           ),

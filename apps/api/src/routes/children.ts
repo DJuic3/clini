@@ -14,6 +14,10 @@ import {
   getChildProfileById,
   getChildProfileRelatedRecords,
   getChildProfilesForGuardian,
+  getChildProfilesForCaregiverScope,
+  getGuardianChildSchedule,
+  getGuardianScheduleItem,
+  createChildScheduleItem,
   getGuardiansForChildEncounter,
   getGuardiansForChildProfile,
   getGuardiansForPatientUser,
@@ -40,7 +44,6 @@ import { writeAudit } from '../utils/audit';
 import { createNotification } from '../services/notificationService';
 import {
   caregiverCanAccessChildWard,
-  getCaregiverWardIds,
 } from '../services/wardService';
 
 const router = Router();
@@ -89,7 +92,34 @@ async function motherOwnsChild(userId: number, childId: number) {
   return children.some((child) => Number(child.id) === childId);
 }
 
-/** Mother/guardian own children — no staff baby_clinic permission required beyond baby_clinic:read or profile ownership via patient link. */
+function mapMineChild(child: {
+  id: number;
+  full_name: string;
+  sex: string | null;
+  date_of_birth: Date | string | null;
+  facility_name?: string | null;
+  ward_name?: string | null;
+  system_child_id?: string | null;
+  guardian_names?: string | null;
+  active_risk_flags?: string | null;
+  profile_confirmed_at?: Date | string | null;
+}) {
+  return {
+    id: Number(child.id),
+    fullName: child.full_name,
+    sex: child.sex,
+    dateOfBirth: child.date_of_birth,
+    ageYears: ageYearsFromDob(child.date_of_birth),
+    facilityName: child.facility_name,
+    wardName: child.ward_name ?? null,
+    systemChildId: child.system_child_id,
+    guardianNames: child.guardian_names,
+    activeRiskFlags: child.active_risk_flags,
+    profileConfirmed: !!child.profile_confirmed_at,
+  };
+}
+
+/** Mother/guardian own children — caregivers see ward/facility children. */
 router.get(
   '/mine',
   requireAnyPermissions(
@@ -99,21 +129,155 @@ router.get(
     'user:manage',
   ),
   async (req, res) => {
-    const children = await getChildProfilesForGuardian(req.user!.id);
+    const isCaregiver = req.user!.roles.includes('caregiver');
+    const children = isCaregiver
+      ? await getChildProfilesForCaregiverScope({
+          caregiverUserId: req.user!.id,
+          facilityId: req.user!.facilityId,
+        })
+      : await getChildProfilesForGuardian(req.user!.id);
+
     return res.json({
-      children: children.map((child) => ({
-        id: Number(child.id),
-        fullName: child.full_name,
-        sex: child.sex,
-        dateOfBirth: child.date_of_birth,
-        ageYears: ageYearsFromDob(child.date_of_birth),
-        facilityName: child.facility_name,
-        systemChildId: child.system_child_id,
-        guardianNames: child.guardian_names,
-        activeRiskFlags: child.active_risk_flags,
-        profileConfirmed: !!child.profile_confirmed_at,
-      })),
+      children: children.map(mapMineChild),
     });
+  },
+);
+
+router.get(
+  '/mine/schedule',
+  requireAnyPermissions(
+    'baby_clinic:read',
+    'profile:read_own',
+    'patient:create',
+    'user:manage',
+  ),
+  async (req, res) => {
+    const daysAhead = Number(req.query.daysAhead ?? 30);
+    const isCaregiver = req.user!.roles.includes('caregiver');
+    let childIds: number[] | undefined;
+    if (isCaregiver) {
+      const scoped = await getChildProfilesForCaregiverScope({
+        caregiverUserId: req.user!.id,
+        facilityId: req.user!.facilityId,
+      });
+      childIds = scoped.map((child) => Number(child.id));
+    }
+    const items = await getGuardianChildSchedule(req.user!.id, {
+      daysAhead: Number.isFinite(daysAhead) ? Math.min(Math.max(daysAhead, 1), 90) : 30,
+      childIds,
+    });
+    return res.json({ items });
+  },
+);
+
+const scheduleCreateSchema = z.object({
+  kind: z.enum(['immunization', 'appointment', 'clinic_visit']),
+  childId: z.number().int().positive(),
+  dueAt: z.string().trim().min(4).max(40),
+  title: z.string().trim().min(2).max(160),
+  doseLabel: z.string().trim().max(80).nullable().optional(),
+  notes: z.string().trim().max(2000).nullable().optional(),
+  appointmentType: z.string().trim().max(40).nullable().optional(),
+  visitType: z.string().trim().max(40).nullable().optional(),
+});
+
+async function caregiverOwnsChildInScope(
+  user: { id: number; facilityId?: number | null; roles: string[] },
+  childId: number,
+) {
+  if (await caregiverCanAccessChildWard(user.id, childId)) return true;
+  const scoped = await getChildProfilesForCaregiverScope({
+    caregiverUserId: user.id,
+    facilityId: user.facilityId,
+  });
+  return scoped.some((child) => Number(child.id) === childId);
+}
+
+/** Caregiver schedules a visit/vaccine for a child in their ward/facility. */
+router.post(
+  '/mine/schedule',
+  requireAnyPermissions(
+    'baby_clinic:read',
+    'baby_clinic:manage',
+    'patient:create',
+    'user:manage',
+  ),
+  async (req, res) => {
+    if (!req.user!.roles.includes('caregiver')) {
+      return res.status(403).json({
+        error: 'Only caregivers can schedule visits from this endpoint',
+      });
+    }
+
+    const parsed = scheduleCreateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.flatten() });
+    }
+
+    const childId = parsed.data.childId;
+    const allowed = await caregiverOwnsChildInScope(req.user!, childId);
+    if (!allowed) {
+      return res.status(403).json({
+        error: 'You can only schedule visits for children in your wards or facility',
+      });
+    }
+
+    const profile = await getChildProfileById(childId);
+    if (!profile) {
+      return res.status(404).json({ error: 'Child not found' });
+    }
+
+    try {
+      const created = await createChildScheduleItem(req.user!.id, {
+        ...parsed.data,
+        facilityId: req.user!.facilityId ?? profile.facility_id ?? null,
+      });
+
+      await writeAudit({
+        userId: req.user!.id,
+        action: 'child_schedule.create',
+        resourceType: 'child_profile',
+        resourceId: childId,
+        metadata: {
+          itemId: created.itemId,
+          kind: parsed.data.kind,
+          recordId: created.recordId,
+        },
+      });
+
+      return res.status(201).json({
+        itemId: created.itemId,
+        recordId: created.recordId,
+        childId,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not create schedule item';
+      return res.status(400).json({ error: message });
+    }
+  },
+);
+
+router.get(
+  '/mine/schedule/:itemId',
+  requireAnyPermissions(
+    'baby_clinic:read',
+    'profile:read_own',
+    'patient:create',
+    'user:manage',
+  ),
+  async (req, res) => {
+    const itemId = decodeURIComponent(String(req.params.itemId || '').trim());
+    if (!itemId) {
+      return res.status(400).json({ error: 'Invalid schedule item id' });
+    }
+    const item = await getGuardianScheduleItem(req.user!.id, itemId, {
+      caregiverScope: req.user!.roles.includes('caregiver'),
+      facilityId: req.user!.facilityId,
+    });
+    if (!item) {
+      return res.status(404).json({ error: 'Schedule item not found' });
+    }
+    return res.json({ item });
   },
 );
 
@@ -131,11 +295,31 @@ router.get(
       return res.status(400).json({ error: 'Invalid child id' });
     }
 
-    const privileged =
-      req.user!.permissions.includes('user:manage') ||
-      req.user!.permissions.includes('patient:create');
-    if (!privileged && !(await motherOwnsChild(req.user!.id, childId))) {
-      return res.status(403).json({ error: 'You can only view your own children' });
+    const privileged = req.user!.permissions.includes('user:manage');
+    const isCaregiver = req.user!.roles.includes('caregiver');
+    let allowed =
+      privileged || (await motherOwnsChild(req.user!.id, childId));
+
+    if (!allowed && isCaregiver) {
+      allowed =
+        (await caregiverCanAccessChildWard(req.user!.id, childId)) ||
+        (
+          await getChildProfilesForCaregiverScope({
+            caregiverUserId: req.user!.id,
+            facilityId: req.user!.facilityId,
+          })
+        ).some((child) => Number(child.id) === childId);
+    } else if (!allowed && req.user!.permissions.includes('patient:create')) {
+      // Non-caregiver staff with patient:create (e.g. clinic tools)
+      allowed = true;
+    }
+
+    if (!allowed) {
+      return res.status(403).json({
+        error: isCaregiver
+          ? 'You can only view children in your wards or facility'
+          : 'You can only view your own children',
+      });
     }
 
     const profile = await getChildProfileById(childId);
@@ -147,6 +331,81 @@ router.get(
       getGuardiansForChildProfile(childId),
       getChildProfileRelatedRecords(childId),
     ]);
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const horizon = new Date(today);
+    horizon.setDate(horizon.getDate() + 30);
+
+    const upcomingImmunizations = (related.immunizations ?? [])
+      .filter((row) => {
+        const status = String(row.status ?? '');
+        const dueRaw = row.next_scheduled_date ?? row.nextScheduledDate;
+        if (!dueRaw || !['scheduled', 'missed'].includes(status)) return false;
+        const due = new Date(String(dueRaw));
+        return !Number.isNaN(due.getTime()) && due <= horizon;
+      })
+      .map((row) => ({
+        kind: 'immunization',
+        id: Number(row.id),
+        title: String(row.vaccine_type ?? row.vaccineType ?? 'Vaccine'),
+        subtitle: row.dose_label ? String(row.dose_label) : 'Immunization',
+        status: String(row.status ?? 'scheduled'),
+        dueAt: String(row.next_scheduled_date ?? row.nextScheduledDate),
+        overdue:
+          new Date(String(row.next_scheduled_date ?? row.nextScheduledDate)) <
+          today,
+      }));
+
+    const upcomingAppointments = (related.appointments ?? [])
+      .filter((row) => {
+        const status = String(row.status ?? '');
+        const dueRaw = row.scheduled_at ?? row.scheduledAt;
+        if (!dueRaw || !['scheduled', 'rescheduled'].includes(status)) return false;
+        const due = new Date(String(dueRaw));
+        return !Number.isNaN(due.getTime()) && due <= horizon;
+      })
+      .map((row) => ({
+        kind: 'appointment',
+        id: Number(row.id),
+        title: String(
+          row.purpose ??
+            String(row.appointment_type ?? row.appointmentType ?? 'clinic').replace(
+              /_/g,
+              ' ',
+            ),
+        ),
+        subtitle: 'Clinic appointment',
+        status: String(row.status ?? 'scheduled'),
+        dueAt: String(row.scheduled_at ?? row.scheduledAt),
+        overdue: new Date(String(row.scheduled_at ?? row.scheduledAt)) < today,
+      }));
+
+    const upcomingClinicVisits = (related.clinicVisits ?? [])
+      .filter((row) => {
+        const dueRaw = row.next_visit_date ?? row.nextVisitDate;
+        if (!dueRaw) return false;
+        const due = new Date(String(dueRaw));
+        return !Number.isNaN(due.getTime()) && due <= horizon;
+      })
+      .map((row) => ({
+        kind: 'clinic_visit',
+        id: Number(row.id),
+        title: `${String(row.visit_type ?? row.visitType ?? 'clinic').replace(/_/g, ' ')} follow-up`,
+        subtitle: 'Next clinic visit',
+        status: 'scheduled',
+        dueAt: String(row.next_visit_date ?? row.nextVisitDate),
+        overdue:
+          new Date(String(row.next_visit_date ?? row.nextVisitDate)) < today,
+      }));
+
+    const upcoming = [
+      ...upcomingImmunizations,
+      ...upcomingAppointments,
+      ...upcomingClinicVisits,
+    ].sort(
+      (a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime(),
+    );
 
     return res.json({
       child: {
@@ -166,10 +425,12 @@ router.get(
           phone: g.phone,
           isPrimary: !!g.is_primary,
         })),
+        upcoming,
         immunizations: related.immunizations?.slice(0, 8) ?? [],
         growth: related.growth?.slice(0, 5) ?? [],
         milestones: related.milestones?.slice(0, 5) ?? [],
         appointments: related.appointments?.slice(0, 5) ?? [],
+        clinicVisits: related.clinicVisits?.slice(0, 5) ?? [],
         riskFlags: related.riskFlags?.slice(0, 8) ?? [],
         sickAssessments: related.sickAssessments?.slice(0, 5) ?? [],
       },
@@ -182,13 +443,19 @@ router.get('/profiles', requireAnyPermissions('user:manage', 'patient:create', '
     req.user!.permissions.includes('user:manage') ||
     req.user!.permissions.includes('patient:read_facility') ||
     req.user!.permissions.includes('patient:read_all');
-  const wardIds =
-    !isPrivileged && req.user!.roles.includes('caregiver')
-      ? await getCaregiverWardIds(req.user!.id)
-      : undefined;
+  const isCaregiver = req.user!.roles.includes('caregiver');
 
-  const [profiles, childEncounterCases] = await Promise.all([
-    listChildProfiles(wardIds ? { wardIds } : undefined),
+  let profiles;
+  if (!isPrivileged && isCaregiver) {
+    profiles = await getChildProfilesForCaregiverScope({
+      caregiverUserId: req.user!.id,
+      facilityId: req.user!.facilityId,
+    });
+  } else {
+    profiles = await listChildProfiles();
+  }
+
+  const [childEncounterCases] = await Promise.all([
     isPrivileged ? listChildEncounterCases() : Promise.resolve([]),
   ]);
   const linkedChildNames = await getLinkedChildNamesForEncounters(
@@ -510,6 +777,19 @@ router.post(
     }
 
     const childId = Number(req.params.childId);
+    const isPrivileged =
+      req.user!.permissions.includes('user:manage') ||
+      req.user!.permissions.includes('patient:read_facility') ||
+      req.user!.permissions.includes('patient:read_all');
+    if (!isPrivileged && req.user!.roles.includes('caregiver')) {
+      const allowed = await caregiverOwnsChildInScope(req.user!, childId);
+      if (!allowed) {
+        return res.status(403).json({
+          error: 'You can only update children in your assigned wards or facility',
+        });
+      }
+    }
+
     const recordId = await createChildRelatedRecord(
       childId,
       section,

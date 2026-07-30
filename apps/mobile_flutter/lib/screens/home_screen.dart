@@ -175,7 +175,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 Text(
                   user.isMother
                       ? 'Symptoms, child care, and support.'
-                      : 'Mothers, triage, and ward patients.',
+                      : user.isCaregiver
+                          ? 'Support mothers, schedules, and ward patients.'
+                          : 'Mothers, triage, and ward patients.',
                   style: const TextStyle(
                     color: AppColors.muted,
                     fontSize: 12.5,
@@ -733,6 +735,13 @@ class _QuickActions extends StatelessWidget {
           label: 'Sickness',
           color: AppColors.primary,
           onTap: () => context.push('/care/sickness'),
+        ),
+      if (user.isCaregiver && !user.isMother)
+        _IconAction(
+          icon: Icons.event_available_rounded,
+          label: 'Visits',
+          color: const Color(0xFF0369A1),
+          onTap: () => context.push('/care/visits-vaccines'),
         ),
       if (user.canViewOutbreaks)
         _IconAction(
