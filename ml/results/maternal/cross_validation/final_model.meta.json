@@ -1,0 +1,27 @@
+{
+  "trained_on": "train+val",
+  "n_samples": 383,
+  "params": {
+    "n_estimators": 191,
+    "learning_rate": 0.013399060561509796,
+    "num_leaves": 47,
+    "min_child_samples": 20,
+    "feature_fraction": 0.6488152939379115,
+    "bagging_fraction": 0.798070764044508,
+    "bagging_freq": 0,
+    "reg_alpha": 4.33792069749094,
+    "reg_lambda": 0.010842262717330166
+  },
+  "features": [
+    "age_years",
+    "systolic_bp_mmhg",
+    "diastolic_bp_mmhg",
+    "blood_glucose_mmol_l",
+    "body_temp_f",
+    "heart_rate_bpm",
+    "shock_index",
+    "pulse_pressure_mmhg"
+  ],
+  "random_seed": 42,
+  "artifact": "/Users/lngerume/PhpstormProjects/clini/ml/results/maternal/cross_validation/final_model.joblib"
+}

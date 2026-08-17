@@ -1,0 +1,369 @@
+{
+  "D_none": {
+    "experiment": "D_none",
+    "imbalance_method": "none",
+    "class_weight_mode": "none",
+    "n_train": 316,
+    "features": [
+      "age_years",
+      "systolic_bp_mmhg",
+      "diastolic_bp_mmhg",
+      "blood_glucose_mmol_l",
+      "body_temp_f",
+      "heart_rate_bpm",
+      "shock_index",
+      "pulse_pressure_mmhg"
+    ],
+    "val": {
+      "accuracy": 0.6567164179104478,
+      "macro_f1": 0.6045802856147684,
+      "macro_precision": 0.6102395411605938,
+      "macro_recall": 0.6029411764705882,
+      "high_risk_recall": 0.7647058823529411,
+      "high_risk_specificity": 0.94,
+      "roc_auc_ovr": 0.7926574569221628,
+      "per_class": {
+        "low": {
+          "precision": 0.7105263157894737,
+          "recall": 0.7941176470588235,
+          "f1": 0.75,
+          "support": 34.0
+        },
+        "medium": {
+          "precision": 0.3076923076923077,
+          "recall": 0.25,
+          "f1": 0.27586206896551724,
+          "support": 16.0
+        },
+        "high": {
+          "precision": 0.8125,
+          "recall": 0.7647058823529411,
+          "f1": 0.7878787878787878,
+          "support": 17.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          27,
+          7,
+          0
+        ],
+        [
+          9,
+          4,
+          3
+        ],
+        [
+          2,
+          2,
+          13
+        ]
+      ],
+      "n": 67
+    },
+    "test": {
+      "accuracy": 0.6376811594202898,
+      "macro_f1": 0.5797619047619048,
+      "macro_precision": 0.6107226107226107,
+      "macro_recall": 0.5663126361655774,
+      "high_risk_recall": 0.7058823529411765,
+      "high_risk_specificity": 0.9807692307692307,
+      "roc_auc_ovr": 0.7749391234407882,
+      "per_class": {
+        "low": {
+          "precision": 0.6590909090909091,
+          "recall": 0.8055555555555556,
+          "f1": 0.725,
+          "support": 36.0
+        },
+        "medium": {
+          "precision": 0.25,
+          "recall": 0.1875,
+          "f1": 0.21428571428571427,
+          "support": 16.0
+        },
+        "high": {
+          "precision": 0.9230769230769231,
+          "recall": 0.7058823529411765,
+          "f1": 0.8,
+          "support": 17.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          29,
+          7,
+          0
+        ],
+        [
+          12,
+          3,
+          1
+        ],
+        [
+          3,
+          2,
+          12
+        ]
+      ],
+      "n": 69
+    },
+    "inference_ms_per_sample": {
+      "val": 0.044,
+      "test": 0.0095
+    }
+  },
+  "E_smote": {
+    "experiment": "E_smote",
+    "imbalance_method": "smote",
+    "class_weight_mode": "none",
+    "n_train": 492,
+    "features": [
+      "age_years",
+      "systolic_bp_mmhg",
+      "diastolic_bp_mmhg",
+      "blood_glucose_mmol_l",
+      "body_temp_f",
+      "heart_rate_bpm",
+      "shock_index",
+      "pulse_pressure_mmhg"
+    ],
+    "val": {
+      "accuracy": 0.6417910447761194,
+      "macro_f1": 0.6054139280770747,
+      "macro_precision": 0.6206349206349207,
+      "macro_recall": 0.5955882352941176,
+      "high_risk_recall": 0.6470588235294118,
+      "high_risk_specificity": 0.94,
+      "roc_auc_ovr": 0.7893077837195485,
+      "per_class": {
+        "low": {
+          "precision": 0.7428571428571429,
+          "recall": 0.7647058823529411,
+          "f1": 0.7536231884057971,
+          "support": 34.0
+        },
+        "medium": {
+          "precision": 0.3333333333333333,
+          "recall": 0.375,
+          "f1": 0.35294117647058826,
+          "support": 16.0
+        },
+        "high": {
+          "precision": 0.7857142857142857,
+          "recall": 0.6470588235294118,
+          "f1": 0.7096774193548387,
+          "support": 17.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          26,
+          8,
+          0
+        ],
+        [
+          7,
+          6,
+          3
+        ],
+        [
+          2,
+          4,
+          11
+        ]
+      ],
+      "n": 67
+    },
+    "test": {
+      "accuracy": 0.6521739130434783,
+      "macro_f1": 0.6239388794567063,
+      "macro_precision": 0.6456349206349207,
+      "macro_recall": 0.6090686274509803,
+      "high_risk_recall": 0.7647058823529411,
+      "high_risk_specificity": 0.9807692307692307,
+      "roc_auc_ovr": 0.7489583456102138,
+      "per_class": {
+        "low": {
+          "precision": 0.675,
+          "recall": 0.75,
+          "f1": 0.7105263157894737,
+          "support": 36.0
+        },
+        "medium": {
+          "precision": 0.3333333333333333,
+          "recall": 0.3125,
+          "f1": 0.3225806451612903,
+          "support": 16.0
+        },
+        "high": {
+          "precision": 0.9285714285714286,
+          "recall": 0.7647058823529411,
+          "f1": 0.8387096774193549,
+          "support": 17.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          27,
+          9,
+          0
+        ],
+        [
+          10,
+          5,
+          1
+        ],
+        [
+          3,
+          1,
+          13
+        ]
+      ],
+      "n": 69
+    },
+    "inference_ms_per_sample": {
+      "val": 0.014,
+      "test": 0.0089
+    },
+    "smote": {
+      "n_train_before": 316,
+      "n_train_after": 492,
+      "class_counts_before": {
+        "0": 164,
+        "1": 74,
+        "2": 78
+      },
+      "class_counts_after": {
+        "0": 164,
+        "1": 164,
+        "2": 164
+      }
+    }
+  },
+  "F_class_weight": {
+    "experiment": "F_class_weight",
+    "imbalance_method": "class_weight",
+    "class_weight_mode": "balanced",
+    "n_train": 316,
+    "features": [
+      "age_years",
+      "systolic_bp_mmhg",
+      "diastolic_bp_mmhg",
+      "blood_glucose_mmol_l",
+      "body_temp_f",
+      "heart_rate_bpm",
+      "shock_index",
+      "pulse_pressure_mmhg"
+    ],
+    "val": {
+      "accuracy": 0.6567164179104478,
+      "macro_f1": 0.6180006587615283,
+      "macro_precision": 0.6226190476190476,
+      "macro_recall": 0.613970588235294,
+      "high_risk_recall": 0.7647058823529411,
+      "high_risk_specificity": 0.94,
+      "roc_auc_ovr": 0.800787284610814,
+      "per_class": {
+        "low": {
+          "precision": 0.7428571428571429,
+          "recall": 0.7647058823529411,
+          "f1": 0.7536231884057971,
+          "support": 34.0
+        },
+        "medium": {
+          "precision": 0.3125,
+          "recall": 0.3125,
+          "f1": 0.3125,
+          "support": 16.0
+        },
+        "high": {
+          "precision": 0.8125,
+          "recall": 0.7647058823529411,
+          "f1": 0.7878787878787878,
+          "support": 17.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          26,
+          8,
+          0
+        ],
+        [
+          8,
+          5,
+          3
+        ],
+        [
+          1,
+          3,
+          13
+        ]
+      ],
+      "n": 67
+    },
+    "test": {
+      "accuracy": 0.5942028985507246,
+      "macro_f1": 0.5810828440965428,
+      "macro_precision": 0.6116278221541379,
+      "macro_recall": 0.5616830065359477,
+      "high_risk_recall": 0.7058823529411765,
+      "high_risk_specificity": 0.9807692307692307,
+      "roc_auc_ovr": 0.7748662047589164,
+      "per_class": {
+        "low": {
+          "precision": 0.6486486486486487,
+          "recall": 0.6666666666666666,
+          "f1": 0.6575342465753424,
+          "support": 36.0
+        },
+        "medium": {
+          "precision": 0.2631578947368421,
+          "recall": 0.3125,
+          "f1": 0.2857142857142857,
+          "support": 16.0
+        },
+        "high": {
+          "precision": 0.9230769230769231,
+          "recall": 0.7058823529411765,
+          "f1": 0.8,
+          "support": 17.0
+        }
+      },
+      "confusion_matrix": [
+        [
+          24,
+          12,
+          0
+        ],
+        [
+          10,
+          5,
+          1
+        ],
+        [
+          3,
+          2,
+          12
+        ]
+      ],
+      "n": 69
+    },
+    "inference_ms_per_sample": {
+      "val": 0.013,
+      "test": 0.0093
+    }
+  },
+  "_meta": {
+    "model": "lightgbm",
+    "n_features": 8,
+    "random_seed": 42,
+    "question": "How does class-imbalance handling affect high-risk recall and calibration?"
+  },
+  "_best_method": {
+    "name": "F_class_weight",
+    "imbalance_method": "class_weight",
+    "val_high_risk_recall": 0.7647058823529411
+  }
+}

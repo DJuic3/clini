@@ -1,0 +1,221 @@
+{
+  "confusion_summary": {
+    "false_negatives": 4,
+    "false_positives": 5,
+    "true_positives_high": 13,
+    "n_test": 69
+  },
+  "mean_features_false_negatives": {
+    "age_years": 27.75,
+    "systolic_bp_mmhg": 115.0,
+    "diastolic_bp_mmhg": 78.75,
+    "blood_glucose_mmol_l": 7.65,
+    "body_temp_f": 99.0,
+    "heart_rate_bpm": 75.5,
+    "shock_index": 0.6608,
+    "pulse_pressure_mmhg": 36.25
+  },
+  "mean_features_false_positives": {
+    "age_years": 22.2,
+    "systolic_bp_mmhg": 100.0,
+    "diastolic_bp_mmhg": 66.6,
+    "blood_glucose_mmol_l": 7.34,
+    "body_temp_f": 100.6,
+    "heart_rate_bpm": 71.2,
+    "shock_index": 0.7356,
+    "pulse_pressure_mmhg": 33.4
+  },
+  "mean_features_true_positives_high": {
+    "age_years": 31.0,
+    "systolic_bp_mmhg": 120.7692,
+    "diastolic_bp_mmhg": 86.0,
+    "blood_glucose_mmol_l": 10.5462,
+    "body_temp_f": 99.5385,
+    "heart_rate_bpm": 77.3846,
+    "shock_index": 0.6695,
+    "pulse_pressure_mmhg": 34.7692
+  },
+  "false_negative_cases": [
+    {
+      "index": 18,
+      "error_type": "false_negative",
+      "true_label": "high",
+      "predicted_label": "medium",
+      "prob_high": 0.28480549424157814,
+      "features": {
+        "age_years": 29.0,
+        "systolic_bp_mmhg": 120.0,
+        "diastolic_bp_mmhg": 70.0,
+        "blood_glucose_mmol_l": 9.0,
+        "body_temp_f": 98.0,
+        "heart_rate_bpm": 80.0,
+        "shock_index": 0.6666666666666666,
+        "pulse_pressure_mmhg": 50.0
+      }
+    },
+    {
+      "index": 27,
+      "error_type": "false_negative",
+      "true_label": "high",
+      "predicted_label": "medium",
+      "prob_high": 0.23331320354887478,
+      "features": {
+        "age_years": 17.0,
+        "systolic_bp_mmhg": 120.0,
+        "diastolic_bp_mmhg": 80.0,
+        "blood_glucose_mmol_l": 7.0,
+        "body_temp_f": 102.0,
+        "heart_rate_bpm": 76.0,
+        "shock_index": 0.6333333333333333,
+        "pulse_pressure_mmhg": 40.0
+      }
+    },
+    {
+      "index": 35,
+      "error_type": "false_negative",
+      "true_label": "high",
+      "predicted_label": "low",
+      "prob_high": 0.14303556514872118,
+      "features": {
+        "age_years": 40.0,
+        "systolic_bp_mmhg": 120.0,
+        "diastolic_bp_mmhg": 75.0,
+        "blood_glucose_mmol_l": 7.7,
+        "body_temp_f": 98.0,
+        "heart_rate_bpm": 70.0,
+        "shock_index": 0.5833333333333334,
+        "pulse_pressure_mmhg": 45.0
+      }
+    },
+    {
+      "index": 44,
+      "error_type": "false_negative",
+      "true_label": "high",
+      "predicted_label": "low",
+      "prob_high": 0.08604916987987057,
+      "features": {
+        "age_years": 25.0,
+        "systolic_bp_mmhg": 100.0,
+        "diastolic_bp_mmhg": 90.0,
+        "blood_glucose_mmol_l": 6.9,
+        "body_temp_f": 98.0,
+        "heart_rate_bpm": 76.0,
+        "shock_index": 0.76,
+        "pulse_pressure_mmhg": 10.0
+      }
+    }
+  ],
+  "false_positive_cases": [
+    {
+      "index": 2,
+      "error_type": "false_positive",
+      "true_label": "medium",
+      "predicted_label": "high",
+      "prob_high": 0.6932161680555138,
+      "features": {
+        "age_years": 50.0,
+        "systolic_bp_mmhg": 140.0,
+        "diastolic_bp_mmhg": 80.0,
+        "blood_glucose_mmol_l": 6.7,
+        "body_temp_f": 98.0,
+        "heart_rate_bpm": 70.0,
+        "shock_index": 0.5,
+        "pulse_pressure_mmhg": 60.0
+      }
+    },
+    {
+      "index": 55,
+      "error_type": "false_positive",
+      "true_label": "low",
+      "predicted_label": "high",
+      "prob_high": 0.3757534037691615,
+      "features": {
+        "age_years": 17.0,
+        "systolic_bp_mmhg": 90.0,
+        "diastolic_bp_mmhg": 63.0,
+        "blood_glucose_mmol_l": 7.5,
+        "body_temp_f": 101.0,
+        "heart_rate_bpm": 70.0,
+        "shock_index": 0.7777777777777778,
+        "pulse_pressure_mmhg": 27.0
+      }
+    },
+    {
+      "index": 56,
+      "error_type": "false_positive",
+      "true_label": "low",
+      "predicted_label": "high",
+      "prob_high": 0.3670517070434927,
+      "features": {
+        "age_years": 19.0,
+        "systolic_bp_mmhg": 90.0,
+        "diastolic_bp_mmhg": 65.0,
+        "blood_glucose_mmol_l": 7.5,
+        "body_temp_f": 101.0,
+        "heart_rate_bpm": 70.0,
+        "shock_index": 0.7777777777777778,
+        "pulse_pressure_mmhg": 25.0
+      }
+    },
+    {
+      "index": 59,
+      "error_type": "false_positive",
+      "true_label": "low",
+      "predicted_label": "high",
+      "prob_high": 0.41802360087936336,
+      "features": {
+        "age_years": 13.0,
+        "systolic_bp_mmhg": 90.0,
+        "diastolic_bp_mmhg": 65.0,
+        "blood_glucose_mmol_l": 7.5,
+        "body_temp_f": 101.0,
+        "heart_rate_bpm": 80.0,
+        "shock_index": 0.8888888888888888,
+        "pulse_pressure_mmhg": 25.0
+      }
+    },
+    {
+      "index": 61,
+      "error_type": "false_positive",
+      "true_label": "medium",
+      "predicted_label": "high",
+      "prob_high": 0.37627715518078736,
+      "features": {
+        "age_years": 12.0,
+        "systolic_bp_mmhg": 90.0,
+        "diastolic_bp_mmhg": 60.0,
+        "blood_glucose_mmol_l": 7.5,
+        "body_temp_f": 102.0,
+        "heart_rate_bpm": 66.0,
+        "shock_index": 0.7333333333333333,
+        "pulse_pressure_mmhg": 30.0
+      }
+    }
+  ],
+  "meta": {
+    "trained_on": "train+val",
+    "n_samples": 383,
+    "params": {
+      "n_estimators": 191,
+      "learning_rate": 0.013399060561509796,
+      "num_leaves": 47,
+      "min_child_samples": 20,
+      "feature_fraction": 0.6488152939379115,
+      "bagging_fraction": 0.798070764044508,
+      "bagging_freq": 0,
+      "reg_alpha": 4.33792069749094,
+      "reg_lambda": 0.010842262717330166
+    },
+    "features": [
+      "age_years",
+      "systolic_bp_mmhg",
+      "diastolic_bp_mmhg",
+      "blood_glucose_mmol_l",
+      "body_temp_f",
+      "heart_rate_bpm",
+      "shock_index",
+      "pulse_pressure_mmhg"
+    ],
+    "random_seed": 42
+  }
+}

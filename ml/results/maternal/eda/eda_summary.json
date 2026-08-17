@@ -1,0 +1,88 @@
+{
+  "n_records": 452,
+  "class_counts": {
+    "low": 234,
+    "medium": 106,
+    "high": 112
+  },
+  "class_proportions": {
+    "low": 0.5177,
+    "medium": 0.2345,
+    "high": 0.2478
+  },
+  "missing_values": {
+    "age_years": 0,
+    "systolic_bp_mmhg": 0,
+    "diastolic_bp_mmhg": 0,
+    "blood_glucose_mmol_l": 0,
+    "body_temp_f": 0,
+    "heart_rate_bpm": 0
+  },
+  "descriptive_stats": {
+    "age_years": {
+      "count": 452.0,
+      "mean": 29.1947,
+      "std": 13.7674,
+      "min": 10.0,
+      "25%": 19.0,
+      "50%": 25.0,
+      "75%": 35.0,
+      "max": 70.0
+    },
+    "systolic_bp_mmhg": {
+      "count": 452.0,
+      "mean": 110.5531,
+      "std": 17.8723,
+      "min": 70.0,
+      "25%": 90.0,
+      "50%": 120.0,
+      "75%": 120.0,
+      "max": 160.0
+    },
+    "diastolic_bp_mmhg": {
+      "count": 452.0,
+      "mean": 75.4181,
+      "std": 13.7546,
+      "min": 49.0,
+      "25%": 65.0,
+      "50%": 80.0,
+      "75%": 86.0,
+      "max": 100.0
+    },
+    "blood_glucose_mmol_l": {
+      "count": 452.0,
+      "mean": 8.3462,
+      "std": 2.8292,
+      "min": 6.0,
+      "25%": 6.9,
+      "50%": 7.5,
+      "75%": 7.9,
+      "max": 19.0
+    },
+    "body_temp_f": {
+      "count": 452.0,
+      "mean": 98.6925,
+      "std": 1.4109,
+      "min": 98.0,
+      "25%": 98.0,
+      "50%": 98.0,
+      "75%": 98.0,
+      "max": 103.0
+    },
+    "heart_rate_bpm": {
+      "count": 452.0,
+      "mean": 73.9491,
+      "std": 8.157,
+      "min": 7.0,
+      "25%": 70.0,
+      "50%": 76.0,
+      "75%": 80.0,
+      "max": 90.0
+    }
+  },
+  "split_counts": {
+    "train": 316,
+    "test": 69,
+    "val": 67
+  }
+}

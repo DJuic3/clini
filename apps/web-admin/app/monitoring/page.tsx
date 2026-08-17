@@ -93,6 +93,9 @@ export default function MonitoringPage() {
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Link className="btn secondary" href="/maternal-risk">
+              Maternal risk
+            </Link>
             <Link className="btn secondary" href="/models">
               Models
             </Link>

@@ -1,0 +1,116 @@
+{
+  "sweep": [
+    {
+      "threshold": 0.3,
+      "sensitivity": 0.7647058823529411,
+      "specificity": 0.8846153846153846,
+      "precision": 0.6842105263157895,
+      "tp": 13,
+      "fp": 6,
+      "fn": 4,
+      "tn": 46
+    },
+    {
+      "threshold": 0.35,
+      "sensitivity": 0.7647058823529411,
+      "specificity": 0.9038461538461539,
+      "precision": 0.7222222222222222,
+      "tp": 13,
+      "fp": 5,
+      "fn": 4,
+      "tn": 47
+    },
+    {
+      "threshold": 0.39999999999999997,
+      "sensitivity": 0.7058823529411765,
+      "specificity": 0.9615384615384616,
+      "precision": 0.8571428571428571,
+      "tp": 12,
+      "fp": 2,
+      "fn": 5,
+      "tn": 50
+    },
+    {
+      "threshold": 0.44999999999999996,
+      "sensitivity": 0.7058823529411765,
+      "specificity": 0.9807692307692307,
+      "precision": 0.9230769230769231,
+      "tp": 12,
+      "fp": 1,
+      "fn": 5,
+      "tn": 51
+    },
+    {
+      "threshold": 0.49999999999999994,
+      "sensitivity": 0.7058823529411765,
+      "specificity": 0.9807692307692307,
+      "precision": 0.9230769230769231,
+      "tp": 12,
+      "fp": 1,
+      "fn": 5,
+      "tn": 51
+    },
+    {
+      "threshold": 0.5499999999999999,
+      "sensitivity": 0.5882352941176471,
+      "specificity": 0.9807692307692307,
+      "precision": 0.9090909090909091,
+      "tp": 10,
+      "fp": 1,
+      "fn": 7,
+      "tn": 51
+    },
+    {
+      "threshold": 0.5999999999999999,
+      "sensitivity": 0.5294117647058824,
+      "specificity": 0.9807692307692307,
+      "precision": 0.9,
+      "tp": 9,
+      "fp": 1,
+      "fn": 8,
+      "tn": 51
+    },
+    {
+      "threshold": 0.6499999999999999,
+      "sensitivity": 0.5294117647058824,
+      "specificity": 0.9807692307692307,
+      "precision": 0.9,
+      "tp": 9,
+      "fp": 1,
+      "fn": 8,
+      "tn": 51
+    },
+    {
+      "threshold": 0.7,
+      "sensitivity": 0.47058823529411764,
+      "specificity": 1.0,
+      "precision": 1.0,
+      "tp": 8,
+      "fp": 0,
+      "fn": 9,
+      "tn": 52
+    }
+  ],
+  "default_threshold_0.33": {
+    "threshold": 0.333,
+    "sensitivity": 0.7647058823529411,
+    "specificity": 0.8846153846153846,
+    "precision": 0.6842105263157895,
+    "tp": 13,
+    "fp": 6,
+    "fn": 4,
+    "tn": 46
+  },
+  "selected_threshold": {
+    "threshold": 0.3,
+    "sensitivity": 0.7647058823529411,
+    "specificity": 0.8846153846153846,
+    "precision": 0.6842105263157895,
+    "tp": 13,
+    "fp": 6,
+    "fn": 4,
+    "tn": 46
+  },
+  "selection_rule": "max sensitivity with specificity >= 0.85",
+  "min_specificity": 0.85
+}

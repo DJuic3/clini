@@ -1,0 +1,162 @@
+{
+  "global_mean_abs_shap": {
+    "low": {
+      "age_years": 0.05443351856475625,
+      "systolic_bp_mmhg": 0.1545921700987419,
+      "diastolic_bp_mmhg": 0.007806018649963262,
+      "blood_glucose_mmol_l": 0.32435565895703683,
+      "body_temp_f": 0.19155896205146375,
+      "heart_rate_bpm": 0.0729928280824537,
+      "shock_index": 0.021260350590924043,
+      "pulse_pressure_mmhg": 0.03607242138335638
+    },
+    "medium": {
+      "age_years": 0.04692649962529232,
+      "systolic_bp_mmhg": 0.15094884969706462,
+      "diastolic_bp_mmhg": 0.010661392047828537,
+      "blood_glucose_mmol_l": 0.16147674343613103,
+      "body_temp_f": 0.004315254926566001,
+      "heart_rate_bpm": 0.01651388782758152,
+      "shock_index": 0.07044338747786556,
+      "pulse_pressure_mmhg": 0.06964094839388357
+    },
+    "high": {
+      "age_years": 0.11902346885620507,
+      "systolic_bp_mmhg": 0.25012113555685755,
+      "diastolic_bp_mmhg": 0.03882239041589226,
+      "blood_glucose_mmol_l": 0.3108808456068645,
+      "body_temp_f": 0.18787496119725677,
+      "heart_rate_bpm": 0.08081250200563127,
+      "shock_index": 0.03990416488239288,
+      "pulse_pressure_mmhg": 0.019195760167268875
+    }
+  },
+  "local_high_risk_cases": [
+    {
+      "index": 16,
+      "true_label": "high",
+      "predicted_label": "high",
+      "probabilities": {
+        "low": 0.1517482491060713,
+        "medium": 0.11532740935457342,
+        "high": 0.7329243415393553
+      },
+      "shap_high_class": {
+        "age_years": -0.02917741695707201,
+        "systolic_bp_mmhg": 1.4352695463009428,
+        "diastolic_bp_mmhg": 0.22303498781274206,
+        "blood_glucose_mmol_l": -0.16483714856248352,
+        "body_temp_f": -0.0638163736809943,
+        "heart_rate_bpm": 0.0951226905848476,
+        "shock_index": 0.06629057305032413,
+        "pulse_pressure_mmhg": -0.00498972887888152
+      }
+    },
+    {
+      "index": 17,
+      "true_label": "high",
+      "predicted_label": "high",
+      "probabilities": {
+        "low": 0.18011588316257704,
+        "medium": 0.1078564153828766,
+        "high": 0.7120277014545464
+      },
+      "shap_high_class": {
+        "age_years": 0.13090024432588826,
+        "systolic_bp_mmhg": 1.369747462756251,
+        "diastolic_bp_mmhg": 0.20861874585892407,
+        "blood_glucose_mmol_l": -0.1881993145530783,
+        "body_temp_f": -0.05525607308024602,
+        "heart_rate_bpm": -0.03199794798911225,
+        "shock_index": 0.1091203544048886,
+        "pulse_pressure_mmhg": -0.008042151719899311
+      }
+    },
+    {
+      "index": 18,
+      "true_label": "high",
+      "predicted_label": "medium",
+      "probabilities": {
+        "low": 0.15435821540646716,
+        "medium": 0.5608362903519547,
+        "high": 0.28480549424157814
+      },
+      "shap_high_class": {
+        "age_years": -0.07229947330443645,
+        "systolic_bp_mmhg": -0.12762819414252943,
+        "diastolic_bp_mmhg": -0.017108672672468874,
+        "blood_glucose_mmol_l": 0.17647193135873598,
+        "body_temp_f": -0.11157400077674463,
+        "heart_rate_bpm": 0.19810064723646922,
+        "shock_index": 0.026387813856977173,
+        "pulse_pressure_mmhg": 0.0063600382100642205
+      }
+    },
+    {
+      "index": 19,
+      "true_label": "high",
+      "predicted_label": "high",
+      "probabilities": {
+        "low": 0.14637279662122624,
+        "medium": 0.13854371124385145,
+        "high": 0.7150834921349222
+      },
+      "shap_high_class": {
+        "age_years": -0.02042642116613283,
+        "systolic_bp_mmhg": 1.5110733903404727,
+        "diastolic_bp_mmhg": 0.2684493989971245,
+        "blood_glucose_mmol_l": -0.19593216467097468,
+        "body_temp_f": -0.06713180949353133,
+        "heart_rate_bpm": -0.04012746189293985,
+        "shock_index": 0.07274049478573988,
+        "pulse_pressure_mmhg": -0.00836966458193827
+      }
+    },
+    {
+      "index": 22,
+      "true_label": "high",
+      "predicted_label": "high",
+      "probabilities": {
+        "low": 0.12249330724134912,
+        "medium": 0.355795417633985,
+        "high": 0.521711275124666
+      },
+      "shap_high_class": {
+        "age_years": -0.018818165358188282,
+        "systolic_bp_mmhg": -0.03814628731103432,
+        "diastolic_bp_mmhg": -0.010651395437155963,
+        "blood_glucose_mmol_l": 0.11137605868769983,
+        "body_temp_f": 0.5223364184852842,
+        "heart_rate_bpm": 0.11314870827239776,
+        "shock_index": 0.03227166436370652,
+        "pulse_pressure_mmhg": 0.034113186411597655
+      }
+    }
+  ],
+  "meta": {
+    "trained_on": "train+val",
+    "n_samples": 383,
+    "params": {
+      "n_estimators": 191,
+      "learning_rate": 0.013399060561509796,
+      "num_leaves": 47,
+      "min_child_samples": 20,
+      "feature_fraction": 0.6488152939379115,
+      "bagging_fraction": 0.798070764044508,
+      "bagging_freq": 0,
+      "reg_alpha": 4.33792069749094,
+      "reg_lambda": 0.010842262717330166
+    },
+    "features": [
+      "age_years",
+      "systolic_bp_mmhg",
+      "diastolic_bp_mmhg",
+      "blood_glucose_mmol_l",
+      "body_temp_f",
+      "heart_rate_bpm",
+      "shock_index",
+      "pulse_pressure_mmhg"
+    ],
+    "random_seed": 42
+  }
+}

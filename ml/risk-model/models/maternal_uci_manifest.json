@@ -1,0 +1,34 @@
+{
+  "name": "maternal_uci_risk",
+  "version": "v1.0-uci-optuna",
+  "framework": "lightgbm",
+  "status": "trained",
+  "model_type": "risk",
+  "features": [
+    "age_years",
+    "systolic_bp_mmhg",
+    "diastolic_bp_mmhg",
+    "blood_glucose_mmol_l",
+    "body_temp_f",
+    "heart_rate_bpm",
+    "shock_index",
+    "pulse_pressure_mmhg"
+  ],
+  "artifact": "../../results/maternal/cross_validation/final_model.joblib",
+  "meta_artifact": "../../results/maternal/cross_validation/final_model.meta.json",
+  "trained_at": "2026-08-17T00:00:00+00:00",
+  "data_source": "UCI Maternal Health Risk Data Set (Ahmed & Kashem, 2020)",
+  "n_unique_records": 452,
+  "metrics": {
+    "cv_high_risk_recall_mean": 0.789,
+    "test_high_risk_recall": 0.765,
+    "test_macro_f1": 0.588
+  },
+  "promotion_gate": {
+    "criteria": "Admin inference endpoint — not wired to live triage",
+    "passed": true,
+    "serve_in_api": true,
+    "notes": "Exposed via POST /maternal-risk/predict. Live encounter triage uses rule-based scoring."
+  },
+  "export_targets": ["joblib"]
+}

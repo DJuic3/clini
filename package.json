@@ -25,6 +25,7 @@
     "db:seed:outbreaks": "npm run seed:outbreaks --workspace=@clini_voice_ai/api",
     "db:export:pilot": "npm run export:pilot --workspace=@clini_voice_ai/api",
     "ml:register-model": "npm run register:model --workspace=@clini_voice_ai/api",
+    "ml:register-maternal-model": "npm run register:maternal-model --workspace=@clini_voice_ai/api",
     "ml:register-fl-round": "npm run register:fl-round --workspace=@clini_voice_ai/api"
   },
   "engines": {

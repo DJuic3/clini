@@ -241,6 +241,15 @@ export const APP_NAV_ITEMS: NavItem[] = [
     icon: 'models',
   },
   {
+    id: 'maternal-risk',
+    href: '/maternal-risk',
+    label: 'Maternal risk',
+    description: 'LightGBM risk prediction with SHAP explainability',
+    permissions: ['model:read'],
+    section: 'administration',
+    icon: 'monitoring',
+  },
+  {
     id: 'audit',
     href: '/audit',
     label: 'Audit Logs',

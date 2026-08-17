@@ -35,6 +35,10 @@ data/synthetic/*.jsonl
 data/synthetic/*.meta.json
 data/pilot/*.jsonl
 data/pilot/*.meta.json
+data/maternal/raw/*.csv
+data/maternal/raw/*.meta.json
+data/maternal/processed/*.csv
+data/maternal/processed/*.json
 .idea/
 .vscode/
 *.sqlite

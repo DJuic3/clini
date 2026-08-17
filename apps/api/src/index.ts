@@ -29,6 +29,7 @@ import outbreakRoutes from './routes/outbreaks';
 import playgroundRoutes from './routes/playground';
 import suggestionRoutes from './routes/suggestions';
 import careTipRoutes from './routes/careTips';
+import maternalRiskRoutes from './routes/maternalRisk';
 
 const app = express();
 
@@ -67,6 +68,7 @@ app.use('/protocols', protocolRoutes);
 app.use('/dashboard', dashboardRoutes);
 app.use('/facilities', facilityRoutes);
 app.use('/models', modelRoutes);
+app.use('/maternal-risk', maternalRiskRoutes);
 app.use('/audit', auditRoutes);
 app.use('/assistant', assistantRoutes);
 app.use('/children', childRoutes);

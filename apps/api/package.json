@@ -14,6 +14,7 @@
     "seed:outbreaks": "tsx src/scripts/seed-outbreak-assessments.ts",
     "export:pilot": "tsx src/scripts/export-pilot-labels.ts",
     "register:model": "tsx src/scripts/register-model-from-manifest.ts",
+    "register:maternal-model": "tsx src/scripts/register-maternal-model.ts",
     "register:fl-round": "tsx src/scripts/register-fl-round.ts"
   },
   "dependencies": {

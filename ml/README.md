@@ -52,6 +52,44 @@ RAG notes:
 
 On macOS, optional: `brew install libomp` to enable LightGBM instead of the sklearn fallback.
 
+## Dissertation pipeline — UCI maternal dataset (Phase 1+)
+
+Primary Chapter 4 modelling track on the public **Maternal Health Risk** dataset (UCI id=863).
+Separate from the synthetic encounter loop used for app prototyping.
+
+```bash
+# 1. Download / normalise (→ data/maternal/raw/)
+python ml/datasets/load_uci_maternal.py
+
+# 2. Preprocess + stratified 70/15/15 split (→ data/maternal/processed/)
+python ml/datasets/preprocess_maternal.py
+
+# 3. EDA figures for Chapter 4 §4.1 (→ ml/results/maternal/eda/)
+python ml/experiments/eda_maternal.py
+
+# 4. Model comparison — LightGBM, XGBoost, RF, SVM, MLP (→ ml/results/maternal/model_comparison/)
+python ml/experiments/run_model_comparison.py
+python ml/experiments/run_model_comparison.py --features all
+
+# 5. Feature engineering ablation — raw vs engineered vs RFE-selected (→ ml/results/maternal/feature_ablation/)
+python ml/experiments/run_feature_ablation.py
+
+# 6. Class imbalance ablation — none vs SMOTE vs class weights (→ ml/results/maternal/imbalance_ablation/)
+python ml/experiments/run_imbalance_ablation.py
+
+# 7. Hyperparameter optimisation — default vs Optuna LightGBM (→ ml/results/maternal/hyperopt/)
+python ml/experiments/run_hyperopt.py
+
+# 8. Final evaluation — CV, calibration, threshold, SHAP, errors (→ ml/results/maternal/)
+python ml/experiments/run_cross_validation.py
+python ml/experiments/run_calibration.py
+python ml/experiments/run_threshold_analysis.py
+python ml/experiments/run_shap_analysis.py
+python ml/experiments/run_error_analysis.py
+```
+
+See `data/maternal/README.md` for output paths.
+
 Promotion gate (reported in `manifest.json` / `eval_test.json`):
 
 - val/test **macro-F1 ≥ rules**, and
@@ -63,8 +101,10 @@ Promotion gate (reported in `manifest.json` / `eval_test.json`):
 
 ```text
 ml/
-├── common/           # Feature schema, rules baseline, metrics
-├── datasets/         # Synthetic (+ later pilot export)
+├── common/           # Feature schema, rules baseline, metrics, maternal_schema
+├── datasets/         # Synthetic, UCI maternal load/preprocess
+├── experiments/      # Dissertation EDA + model comparison (Phase 1+)
+├── results/          # Chapter 4 figures and metrics exports
 ├── risk-model/       # train.py, evaluate.py, models/
 ├── nlp/              # Keyword symptom extraction (Phase 3)
 ├── rag/              # TF-IDF/SVD RAG index + eval (Phase 4)
