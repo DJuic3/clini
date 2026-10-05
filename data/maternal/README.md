@@ -2,6 +2,8 @@
 
 Primary modelling dataset for Chapter 4 (Ahmed & Kashem, 2020; UCI id=863).
 
+For a full write-up of **which data we used**, **data collection and processing**, and **data cleaning and processing**, see [`docs/data-collection-and-processing.md`](../../docs/data-collection-and-processing.md).
+
 ## Pipeline
 
 ```bash
