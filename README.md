@@ -138,8 +138,14 @@ clini_voice_ai/
 ├── packages/shared/   # Roles, permissions, risk model
 ├── ml/                # Risk model, RAG, NLP, federated learning
 ├── data/protocols/    # Clinical protocol sources
+├── data/maternal/     # UCI maternal risk dataset (dissertation)
+├── data/synthetic/    # Generated encounter labels
+├── data/qa/           # Q&A knowledge for assistant / voice
 ├── infra/mysql/       # Schema and seeds
-└── docs/
+└── docs/              # Architecture + data/ML dissertation notes
+
+See `docs/data-collection-and-processing.md` for datasets used, collection,
+cleaning, and preprocessing.
 ```
 
 ## API overview

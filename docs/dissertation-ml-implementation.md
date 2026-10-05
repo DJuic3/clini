@@ -41,6 +41,7 @@ This work adds a full, reproducible **Data Science experiment pipeline** separat
 | File | Description |
 |---|---|
 | `docs/dissertation-ml-implementation.md` | This file |
+| `docs/data-collection-and-processing.md` | Data used, collection/processing, cleaning (Ch. 3–4) |
 | `data/maternal/README.md` | Maternal dataset pipeline instructions |
 
 ### Schema & shared utilities (`ml/common/`)
@@ -344,6 +345,7 @@ Each folder contains `.json` (machine-readable), `.csv` where applicable, and `.
 
 | Section | Source script / folder |
 |---|---|
+| 3.x / 4.0 Data used, collection, cleaning | `docs/data-collection-and-processing.md` |
 | 4.1 Dataset description & EDA | `eda_maternal.py` → `eda/` |
 | 4.2 Preprocessing results | `preprocess_maternal.py` → `processed/preprocessing.meta.json` |
 | 4.3 Feature engineering | `run_feature_ablation.py` → `feature_ablation/` |
