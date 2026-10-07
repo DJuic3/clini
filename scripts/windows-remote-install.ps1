@@ -60,10 +60,10 @@ function Get-NodeHome {
   if (Test-Path $extract) { Remove-Item -Recurse -Force $extract }
   Expand-Archive -Path $zip -DestinationPath $extract -Force
   $unpacked = Get-ChildItem $extract -Directory | Select-Object -First 1
-  $home = Join-Path $Tools "node"
-  if (Test-Path $home) { Remove-Item -Recurse -Force $home }
-  Move-Item $unpacked.FullName $home
-  return $home
+  $nodeDir = Join-Path $Tools "node"
+  if (Test-Path $nodeDir) { Remove-Item -Recurse -Force $nodeDir }
+  Move-Item $unpacked.FullName $nodeDir
+  return $nodeDir
 }
 
 function Ensure-Env {
