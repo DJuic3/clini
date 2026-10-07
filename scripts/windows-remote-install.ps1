@@ -1,13 +1,17 @@
-# Install CliniVoice on this Windows PC. Invoked over SSH by scripts/install-over-ssh.sh.
+# Install CliniVoice on this Windows PC. Run install-windows.cmd in the project folder.
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $RepoDir = $env:CLINIVOICE_DIR
+if (-not $RepoDir) { $RepoDir = Split-Path -Parent $PSScriptRoot }
 $AdminUrl = $env:CLINIVOICE_ADMIN_URL
 $ApiUrl = $env:CLINIVOICE_API_URL
-$Seed = $env:CLINIVOICE_SEED -eq "1"
+if ($null -eq $env:CLINIVOICE_SEED -or $env:CLINIVOICE_SEED -eq "") {
+  $Seed = $true
+} else {
+  $Seed = $env:CLINIVOICE_SEED -eq "1"
+}
 
-if (-not $RepoDir) { throw "CLINIVOICE_DIR is not set" }
 if (-not $AdminUrl) { $AdminUrl = "http://localhost:3000" }
 
 $Logs = Join-Path $RepoDir "logs"
@@ -219,6 +223,12 @@ try {
 }
 
 Say "Windows install finished"
-Write-Host "Web admin: $AdminUrl"
-Write-Host "API:       http://127.0.0.1:4000"
+Write-Host "Open this in the browser on this PC: $AdminUrl"
+Write-Host "API: http://127.0.0.1:4000"
 Write-Host "These start again when this Windows user logs on."
+if ($Seed) {
+  Write-Host ""
+  Write-Host "Demo login: admin@clinivoice.local"
+  Write-Host "Password:   Password123!"
+  Write-Host "PIN:        1234"
+}
