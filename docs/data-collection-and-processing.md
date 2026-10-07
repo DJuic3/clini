@@ -235,6 +235,7 @@ These steps do **not** change the cleaned CSV row set; they operate inside exper
 | EDA after cleaning | `ml/experiments/eda_maternal.py` → `ml/results/maternal/eda/` |
 | Dataset instructions | `data/maternal/README.md` |
 | Full experiment log | `docs/dissertation-ml-implementation.md` |
+| Model selection and validation | `docs/model-selection-and-validation.md` |
 
 ---
 

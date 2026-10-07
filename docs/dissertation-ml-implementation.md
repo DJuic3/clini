@@ -346,6 +346,7 @@ Each folder contains `.json` (machine-readable), `.csv` where applicable, and `.
 | Section | Source script / folder |
 |---|---|
 | 3.x / 4.0 Data used, collection, cleaning | `docs/data-collection-and-processing.md` |
+| 4.x Model selection and validation | `docs/model-selection-and-validation.md` |
 | 4.1 Dataset description & EDA | `eda_maternal.py` → `eda/` |
 | 4.2 Preprocessing results | `preprocess_maternal.py` → `processed/preprocessing.meta.json` |
 | 4.3 Feature engineering | `run_feature_ablation.py` → `feature_ablation/` |
