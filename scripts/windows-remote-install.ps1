@@ -1,5 +1,8 @@
 # Install CliniVoice on this Windows PC. Run install-windows.cmd in the project folder.
 $ErrorActionPreference = "Stop"
+if (Get-Variable -Name PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) {
+  $PSNativeCommandUseErrorActionPreference = $false
+}
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $RepoDir = $env:CLINIVOICE_DIR
@@ -152,8 +155,9 @@ function Ensure-MariaDb {
 }
 
 function Register-BackgroundTask($Name, $CommandPath) {
-  schtasks /End /TN $Name 2>$null | Out-Null
-  schtasks /Delete /TN $Name /F 2>$null | Out-Null
+  # /End fails when the task has never been created. That is not an error.
+  cmd /c "schtasks /End /TN `"$Name`" >nul 2>&1"
+  cmd /c "schtasks /Delete /TN `"$Name`" /F >nul 2>&1"
   & schtasks /Create /TN $Name /TR "`"$CommandPath`"" /SC ONLOGON /F | Out-Null
   if ($LASTEXITCODE -ne 0) { throw "Could not register scheduled task $Name" }
   & schtasks /Run /TN $Name | Out-Null
