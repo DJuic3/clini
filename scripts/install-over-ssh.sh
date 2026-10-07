@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Copy this project to another Linux machine over SSH and install it there.
+# Copy this project to another machine over SSH and install it there.
+# Linux (Ubuntu/Debian) uses bash on the server. Windows uses PowerShell.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,8 +19,10 @@ usage() {
   cat <<'EOF'
 Install CliniVoice AI on another machine over SSH.
 
-The remote machine must be Ubuntu or Debian, and the SSH user must be able to use sudo.
+Run this from the Mac Terminal, not from PowerShell.
+The other machine can be Windows, or Ubuntu/Debian.
 You need an SSH login that already works (a key, or a password you can type).
+On Windows the account must be allowed to log in with OpenSSH.
 
 Usage:
   bash scripts/install-over-ssh.sh USER@HOST [options]
@@ -36,6 +39,7 @@ Options:
   -h, --help            Show this help
 
 Examples:
+  bash scripts/install-over-ssh.sh YOUR_WINDOWS_USER@192.168.1.20 --seed-demo-data
   bash scripts/install-over-ssh.sh ubuntu@203.0.113.10 --seed-demo-data
   bash scripts/install-over-ssh.sh ubuntu@203.0.113.10 -i ~/.ssh/id_ed25519 --admin-url http://203.0.113.10:3000
 
@@ -44,9 +48,9 @@ First-time SSH key, if you do not have one yet:
   ssh-copy-id -i ~/.ssh/clini_install.pub ubuntu@203.0.113.10
   bash scripts/install-over-ssh.sh ubuntu@203.0.113.10 -i ~/.ssh/clini_install --seed-demo-data
 
-What it installs on the server:
-  Node.js 20 (if Node 18+ is missing), Docker (unless --no-docker-db),
-  MySQL, the API on port 4000, and the web admin on port 3000.
+What it installs:
+  On Windows: Node.js 22 if needed, MariaDB, the API on port 4000, and the web admin on port 3000.
+  On Ubuntu/Debian: Node.js 20 if needed, Docker MySQL, and the same two apps.
 EOF
 }
 
@@ -131,6 +135,64 @@ SSH_OPTS=(-o StrictHostKeyChecking=accept-new)
 [[ -n "$IDENTITY" ]] && SSH_OPTS+=(-i "$IDENTITY")
 
 log "Checking SSH login to ${TARGET}"
+install_windows() {
+  local profile remote_dir seed_flag
+  profile="$(ssh "${SSH_OPTS[@]}" "$TARGET" "powershell -NoProfile -Command \"[Environment]::GetFolderPath('UserProfile')\"" | tr -d '\r' | tail -n 1)"
+  [[ -n "$profile" ]] || fail "Could not read the Windows user folder"
+
+  if [[ -z "$REMOTE_DIR" ]]; then
+    remote_dir="${profile}\\clini"
+  elif [[ "$REMOTE_DIR" != /* && ! "$REMOTE_DIR" =~ ^[A-Za-z]: ]]; then
+    remote_dir="${profile}\\${REMOTE_DIR}"
+  else
+    remote_dir="${REMOTE_DIR//\//\\}"
+  fi
+
+  log "Copying the project to ${TARGET}:${remote_dir}"
+  ssh "${SSH_OPTS[@]}" "$TARGET" "powershell -NoProfile -Command \"New-Item -ItemType Directory -Force -Path '$remote_dir' | Out-Null\""
+
+  COPYFILE_DISABLE=1 tar -C "$ROOT_DIR" -czf - \
+    --exclude node_modules \
+    --exclude .venv \
+    --exclude .env \
+    --exclude .next \
+    --exclude dist \
+    --exclude build \
+    --exclude .dart_tool \
+    --exclude Pods \
+    --exclude .git \
+    --exclude .DS_Store \
+    --exclude __pycache__ \
+    . | ssh "${SSH_OPTS[@]}" "$TARGET" "tar -xzf - -C \"$remote_dir\""
+
+  seed_flag=0
+  [[ "$SEED" -eq 1 ]] && seed_flag=1
+
+  log "Installing Node.js, MariaDB, and the app on Windows"
+  ssh "${SSH_OPTS[@]}" "$TARGET" "set \"CLINIVOICE_DIR=${remote_dir}\"&& set \"CLINIVOICE_ADMIN_URL=${ADMIN_URL}\"&& set \"CLINIVOICE_API_URL=${API_URL}\"&& set CLINIVOICE_SEED=${seed_flag}&& powershell -NoProfile -ExecutionPolicy Bypass -File \"%CLINIVOICE_DIR%\\scripts\\windows-remote-install.ps1\""
+
+  cat <<EOF
+
+Install finished on ${TARGET}.
+
+Web admin:  ${ADMIN_URL}
+API:        http://${REMOTE_HOST}:4000
+
+The API and web admin start again when this Windows user logs on.
+If a browser on another computer cannot connect, allow TCP ports 3000 and 4000 in Windows Firewall.
+EOF
+
+  if [[ "$SEED" -eq 1 ]]; then
+    cat <<'EOF'
+
+Demo login (change this before any real use):
+  admin@clinivoice.local
+  Password123!
+  PIN 1234
+EOF
+  fi
+}
+
 if ! ssh "${SSH_OPTS[@]}" -o BatchMode=yes "$TARGET" "true"; then
   cat <<EOF >&2
 SSH login failed.
@@ -141,6 +203,12 @@ If this machine has no key on the server yet, run:
   bash scripts/install-over-ssh.sh ${TARGET} -i ~/.ssh/clini_install --seed-demo-data
 EOF
   exit 1
+fi
+
+windows_banner="$(ssh "${SSH_OPTS[@]}" "$TARGET" "cmd /c ver" 2>/dev/null || true)"
+if [[ "$windows_banner" == *[Ww]indows* ]]; then
+  install_windows
+  exit 0
 fi
 
 if [[ -z "$REMOTE_DIR" ]]; then
