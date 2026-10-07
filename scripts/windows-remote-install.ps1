@@ -113,12 +113,23 @@ function Ensure-MariaDb {
   }
 
   $data = Join-Path $root "data"
-  $marker = Join-Path $data "mysql"
+  $marker = Join-Path $data "mysql\global_priv.MAD"
   if (-not (Test-Path $marker)) {
     Say "Creating the MariaDB data directory"
+    Get-Process mariadbd -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Sleep -Seconds 2
+    if (Test-Path $data) { Remove-Item -Recurse -Force $data }
     New-Item -ItemType Directory -Force -Path $data | Out-Null
-    & $daemon --no-defaults --initialize-insecure --datadir="$data" --console
-    if ($LASTEXITCODE -ne 0) { throw "MariaDB initialize failed" }
+    $installer = Join-Path $root "bin\mariadb-install-db.exe"
+    if (-not (Test-Path $installer)) { $installer = Join-Path $root "bin\mysql_install_db.exe" }
+    if (-not (Test-Path $installer)) { throw "MariaDB install program was not found in $($root)\bin" }
+    Push-Location (Join-Path $root "bin")
+    try {
+      & $installer --datadir="$data"
+    } finally {
+      Pop-Location
+    }
+    if (-not (Test-Path $marker)) { throw "MariaDB initialize failed" }
   }
 
   $bootstrap = (Join-Path $RepoDir "infra\mysql\bootstrap.sql") -replace '\\','/'
