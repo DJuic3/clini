@@ -155,13 +155,10 @@ function Ensure-MariaDb {
 }
 
 function Register-BackgroundTask($Name, $CommandPath) {
-  # /End fails when the task has never been created. That is not an error.
-  cmd /c "schtasks /End /TN `"$Name`" >nul 2>&1"
-  cmd /c "schtasks /Delete /TN `"$Name`" /F >nul 2>&1"
-  & schtasks /Create /TN $Name /TR "`"$CommandPath`"" /SC ONLOGON /F | Out-Null
-  if ($LASTEXITCODE -ne 0) { throw "Could not register scheduled task $Name" }
-  & schtasks /Run /TN $Name | Out-Null
-  if ($LASTEXITCODE -ne 0) { throw "Could not start scheduled task $Name" }
+  # The Startup folder does not need an administrator account. Scheduled tasks did.
+  $startup = [Environment]::GetFolderPath("Startup")
+  Copy-Item -Force $CommandPath (Join-Path $startup "$Name.cmd")
+  Start-Process -FilePath $CommandPath -WindowStyle Hidden
 }
 
 Say "Installing into $RepoDir"
