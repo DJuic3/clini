@@ -12,6 +12,7 @@
     "seed:patients": "tsx src/scripts/seed-patients.ts",
     "seed:wards": "tsx src/scripts/seed-wards.ts",
     "seed:outbreaks": "tsx src/scripts/seed-outbreak-assessments.ts",
+    "seed:outbreak-dataset": "tsx src/scripts/seed-outbreak-dataset.ts",
     "export:pilot": "tsx src/scripts/export-pilot-labels.ts",
     "register:model": "tsx src/scripts/register-model-from-manifest.ts",
     "register:maternal-model": "tsx src/scripts/register-maternal-model.ts",
