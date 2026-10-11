@@ -170,6 +170,12 @@ export default function BabyClinicChildPage() {
   }
 
   useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get('tab');
+    const match = tabs.find((item) => item.id === requested);
+    if (match) setTab(match.id);
+  }, []);
+
+  useEffect(() => {
     setLoading(true);
     getChildDetail(childRef)
       .then(setChild)

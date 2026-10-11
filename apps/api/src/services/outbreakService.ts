@@ -269,6 +269,139 @@ function clusterKey(point: Pick<
   ].join('|');
 }
 
+export type OutbreakEntryWindow = 'last3' | 'last7' | 'usual';
+
+export interface OutbreakEntry {
+  id: number;
+  childId: number;
+  childName: string;
+  assessedAt: string;
+  window: OutbreakEntryWindow;
+  severity: string;
+  classification: string | null;
+  symptoms: string | null;
+  dangerSigns: string | null;
+  actionTaken: string | null;
+  referralNeeded: boolean;
+  notes: string | null;
+  recordedBy: string | null;
+  recordedAt: string | null;
+  diseaseName: string | null;
+  facilityName: string | null;
+  wardName: string | null;
+  childSex: string | null;
+  childDateOfBirth: string | null;
+}
+
+function dateTimeKey(value: Date | string | null) {
+  if (value == null) return null;
+  if (!(value instanceof Date)) return String(value).replace('T', ' ').slice(0, 19);
+  const time = [value.getHours(), value.getMinutes(), value.getSeconds()]
+    .map((part) => String(part).padStart(2, '0'))
+    .join(':');
+  return `${dayKey(value)} ${time}`;
+}
+
+/** Sick-child entries counted for one disease at one clinic and ward. */
+export async function getOutbreakEntries(
+  scope: OutbreakScope,
+  group: { diseaseCode: string; facilityId: number | null; wardId: number | null },
+): Promise<OutbreakEntry[]> {
+  const today = scope.to ? parseDay(scope.to) || new Date() : new Date();
+  const end = new Date(today);
+  end.setHours(0, 0, 0, 0);
+  const windowStart = daysAgo(end, 34);
+  const nextDay = daysAgo(end, -1);
+
+  const placeFilter = [
+    group.facilityId == null
+      ? ' AND COALESCE(csa.facility_id, cp.facility_id) IS NULL'
+      : ' AND COALESCE(csa.facility_id, cp.facility_id) = :groupFacilityId',
+    group.wardId == null ? ' AND cp.ward_id IS NULL' : ' AND cp.ward_id = :groupWardId',
+  ].join('');
+
+  const rows = await query<
+    Array<{
+      id: number;
+      child_id: number;
+      child_name: string;
+      assessed_at: Date | string;
+      severity: string;
+      classification: string | null;
+      symptoms_summary: string | null;
+      danger_signs: string | null;
+      action_taken: string | null;
+      referral_needed: number;
+      notes: string | null;
+      recorded_by: string | null;
+      created_at: Date | string | null;
+      disease_name: string | null;
+      facility_name: string | null;
+      ward_name: string | null;
+      child_sex: string | null;
+      child_dob: Date | string | null;
+    }>
+  >(
+    `SELECT csa.id, csa.child_id, cp.full_name AS child_name, csa.assessed_at,
+            csa.severity, csa.classification, csa.symptoms_summary, csa.danger_signs,
+            csa.action_taken, csa.referral_needed, csa.notes, csa.created_at,
+            u.full_name AS recorded_by, cd.name AS disease_name,
+            f.name AS facility_name, w.name AS ward_name,
+            cp.sex AS child_sex, cp.date_of_birth AS child_dob
+     FROM child_sick_assessments csa
+     JOIN child_profiles cp ON cp.id = csa.child_id
+     LEFT JOIN childhood_diseases cd ON cd.id = csa.disease_id
+     LEFT JOIN users u ON u.id = csa.recorded_by_user_id
+     LEFT JOIN facilities f ON f.id = COALESCE(csa.facility_id, cp.facility_id)
+     LEFT JOIN wards w ON w.id = cp.ward_id
+     WHERE COALESCE(cd.code, 'UNKNOWN') = :groupDiseaseCode
+       AND csa.assessed_at >= :windowStart
+       AND csa.assessed_at < :windowEnd
+       ${placeFilter}
+       ${facilityFilter('cp', scope)}
+       ${wardFilter('cp', scope)}
+     ORDER BY csa.assessed_at DESC`,
+    {
+      ...params(scope),
+      groupDiseaseCode: group.diseaseCode,
+      groupFacilityId: group.facilityId,
+      groupWardId: group.wardId,
+      windowStart: dayKey(windowStart),
+      windowEnd: dayKey(nextDay),
+    },
+  );
+
+  const start3 = daysAgo(end, 2);
+  const start7 = daysAgo(end, 6);
+
+  return rows.map((row) => {
+    const day = parseDay(dayKey(row.assessed_at)) || end;
+    const window: OutbreakEntryWindow =
+      day >= start3 ? 'last3' : day >= start7 ? 'last7' : 'usual';
+    return {
+      id: Number(row.id),
+      childId: Number(row.child_id),
+      childName: row.child_name,
+      assessedAt: dateTimeKey(row.assessed_at) || '',
+      window,
+      severity: row.severity,
+      classification: row.classification,
+      symptoms: row.symptoms_summary,
+      dangerSigns: row.danger_signs,
+      actionTaken: row.action_taken,
+      referralNeeded: Boolean(row.referral_needed),
+      notes: row.notes,
+      recordedBy: row.recorded_by,
+      recordedAt: dateTimeKey(row.created_at),
+      diseaseName: row.disease_name,
+      facilityName: row.facility_name,
+      wardName: row.ward_name,
+      childSex: row.child_sex,
+      childDateOfBirth: row.child_dob == null ? null : dayKey(row.child_dob),
+    };
+  });
+}
+
 export async function getOutbreakSummary(scope: OutbreakScope) {
   const series = await getOutbreakDailySeries(scope);
   const today = scope.to ? parseDay(scope.to) || new Date() : new Date();

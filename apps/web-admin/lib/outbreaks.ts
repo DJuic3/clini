@@ -62,6 +62,64 @@ export async function getOutbreakSummary(filters?: {
   return data.summary;
 }
 
+export type OutbreakEntryWindow = 'last3' | 'last7' | 'usual';
+
+export interface OutbreakEntry {
+  id: number;
+  childId: number;
+  childName: string;
+  assessedAt: string;
+  window: OutbreakEntryWindow;
+  severity: string;
+  classification: string | null;
+  symptoms: string | null;
+  dangerSigns: string | null;
+  actionTaken: string | null;
+  referralNeeded: boolean;
+  notes: string | null;
+  recordedBy: string | null;
+  recordedAt: string | null;
+  diseaseName: string | null;
+  facilityName: string | null;
+  wardName: string | null;
+  childSex: string | null;
+  childDateOfBirth: string | null;
+}
+
+export const OUTBREAK_ENTRY_PERMISSIONS = [
+  'user:manage',
+  'patient:create',
+  'baby_clinic:manage',
+  'baby_clinic:read',
+] as const;
+
+export async function getOutbreakEntries(
+  signal: Pick<OutbreakSignal, 'diseaseCode' | 'facilityId' | 'wardId'>,
+  to?: string,
+) {
+  const params = new URLSearchParams({
+    diseaseCode: signal.diseaseCode,
+    facilityId: signal.facilityId == null ? 'none' : String(signal.facilityId),
+    wardId: signal.wardId == null ? 'none' : String(signal.wardId),
+  });
+  if (to) params.set('to', to);
+  const data = await apiFetch<{ entries: OutbreakEntry[] }>(
+    `/outbreaks/entries?${params.toString()}`,
+  );
+  return data.entries;
+}
+
+export function outbreakEntryWindowLabel(window: OutbreakEntryWindow) {
+  switch (window) {
+    case 'last3':
+      return 'Last 3 days';
+    case 'last7':
+      return 'Last 7 days';
+    default:
+      return 'Usual period';
+  }
+}
+
 export function outbreakLevelLabel(level: OutbreakLevel) {
   switch (level) {
     case 'critical':

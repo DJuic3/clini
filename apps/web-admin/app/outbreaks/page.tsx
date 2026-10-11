@@ -1,16 +1,208 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import OutbreakCharts from '@/components/OutbreakCharts';
+import { getStoredUser } from '@/lib/api';
 import {
+  getOutbreakEntries,
   getOutbreakSummary,
+  OUTBREAK_ENTRY_PERMISSIONS,
+  outbreakEntryWindowLabel,
   outbreakLevelBadge,
   outbreakLevelLabel,
+  type OutbreakEntry,
   type OutbreakLevel,
+  type OutbreakSignal,
   type OutbreakSummary,
 } from '@/lib/outbreaks';
 
 type OutbreakTab = 'list' | 'charts';
+
+function childRecordHref(entry: OutbreakEntry) {
+  return `/baby-clinic/profile-${entry.childId}?tab=sick`;
+}
+
+function EntryDetailRow({ label, value }: { label: string; value: string | null }) {
+  return (
+    <div className="detail-row">
+      <div className="detail-label">{label}</div>
+      <div className="detail-value" style={{ whiteSpace: 'pre-wrap' }}>
+        {value && value.trim() ? value : '—'}
+      </div>
+    </div>
+  );
+}
+
+function EntryDialog({
+  entry,
+  signal,
+  onClose,
+}: {
+  entry: OutbreakEntry;
+  signal: OutbreakSignal;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') onClose();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const place = [entry.facilityName, entry.wardName].filter(Boolean).join(' · ');
+
+  return (
+    <div className="modal-backdrop" role="presentation" onClick={onClose}>
+      <div
+        className="modal-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`outbreak-entry-${entry.id}`}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="modal-header">
+          <div>
+            <h3 id={`outbreak-entry-${entry.id}`}>Sick child entry #{entry.id}</h3>
+            <p className="muted" style={{ margin: '4px 0 0', fontSize: '0.8125rem' }}>
+              Part of the {entry.diseaseName || signal.diseaseName} warning
+              {place ? ` at ${place}` : ''}.
+            </p>
+          </div>
+          <button className="modal-close" type="button" aria-label="Close" onClick={onClose}>
+            ×
+          </button>
+        </div>
+
+        <div className="detail-list">
+          <EntryDetailRow label="Child" value={entry.childName} />
+          <EntryDetailRow label="Sex" value={entry.childSex} />
+          <EntryDetailRow label="Date of birth" value={entry.childDateOfBirth} />
+          <EntryDetailRow label="Assessed" value={entry.assessedAt.slice(0, 16)} />
+          <EntryDetailRow label="Counted in" value={outbreakEntryWindowLabel(entry.window)} />
+          <EntryDetailRow label="Disease" value={entry.diseaseName || signal.diseaseName} />
+          <EntryDetailRow label="Clinic" value={entry.facilityName} />
+          <EntryDetailRow label="Ward" value={entry.wardName} />
+          <EntryDetailRow label="Severity" value={entry.severity} />
+          <EntryDetailRow label="Classification" value={entry.classification} />
+          <EntryDetailRow label="Symptoms" value={entry.symptoms} />
+          <EntryDetailRow label="Danger signs" value={entry.dangerSigns} />
+          <EntryDetailRow label="Action taken" value={entry.actionTaken} />
+          <EntryDetailRow label="Referral needed" value={entry.referralNeeded ? 'Yes' : 'No'} />
+          <EntryDetailRow label="Notes" value={entry.notes} />
+          <EntryDetailRow label="Recorded by" value={entry.recordedBy} />
+          <EntryDetailRow label="Saved on" value={entry.recordedAt?.slice(0, 16) ?? null} />
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 18 }}>
+          <button className="btn secondary" type="button" onClick={onClose}>
+            Close
+          </button>
+          <Link className="btn" href={childRecordHref(entry)}>
+            Open child record
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SignalEntries({ signal, to }: { signal: OutbreakSignal; to: string }) {
+  const [open, setOpen] = useState(false);
+  const [entries, setEntries] = useState<OutbreakEntry[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [selected, setSelected] = useState<OutbreakEntry | null>(null);
+
+  async function toggle() {
+    const next = !open;
+    setOpen(next);
+    if (!next || entries) return;
+    setLoading(true);
+    try {
+      setEntries(await getOutbreakEntries(signal, to));
+      setError('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load entries');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div style={{ marginTop: 10 }}>
+      <button
+        type="button"
+        className="btn secondary"
+        onClick={toggle}
+        aria-expanded={open}
+        style={{ fontSize: '0.8125rem', padding: '6px 10px' }}
+      >
+        {open ? 'Hide entries' : 'Show the entries behind this warning'}
+      </button>
+      {open ? (
+        <div style={{ marginTop: 10 }}>
+          {loading ? <p className="muted">Loading entries…</p> : null}
+          {error ? <p className="error">{error}</p> : null}
+          {entries && entries.length === 0 ? (
+            <p className="muted" style={{ margin: 0 }}>
+              No sick-child entries found for this group.
+            </p>
+          ) : null}
+          {entries && entries.length > 0 ? (
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Counted in</th>
+                  <th>Child</th>
+                  <th>Severity</th>
+                  <th>Classification</th>
+                  <th>Recorded by</th>
+                </tr>
+              </thead>
+              <tbody>
+                {entries.map((entry) => (
+                  <tr
+                    key={entry.id}
+                    tabIndex={0}
+                    title="Show full entry"
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => setSelected(entry)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        setSelected(entry);
+                      }
+                    }}
+                  >
+                    <td>{entry.assessedAt.slice(0, 16)}</td>
+                    <td>{outbreakEntryWindowLabel(entry.window)}</td>
+                    <td>
+                      <Link
+                        href={childRecordHref(entry)}
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        {entry.childName}
+                      </Link>
+                    </td>
+                    <td>{entry.severity}</td>
+                    <td>{entry.classification || '—'}</td>
+                    <td>{entry.recordedBy || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+        </div>
+      ) : null}
+      {selected ? (
+        <EntryDialog entry={selected} signal={signal} onClose={() => setSelected(null)} />
+      ) : null}
+    </div>
+  );
+}
 
 function defaultFrom() {
   const d = new Date();
@@ -31,11 +223,21 @@ export default function OutbreaksPage() {
   const [to, setTo] = useState(defaultTo);
   const [levelFilter, setLevelFilter] = useState<'all' | OutbreakLevel>('all');
   const [query, setQuery] = useState('');
+  const [loadedTo, setLoadedTo] = useState(defaultTo);
+  const [canSeeEntries, setCanSeeEntries] = useState(false);
+
+  useEffect(() => {
+    const permissions = getStoredUser()?.permissions ?? [];
+    setCanSeeEntries(
+      OUTBREAK_ENTRY_PERMISSIONS.some((permission) => permissions.includes(permission)),
+    );
+  }, []);
 
   async function load() {
     setLoading(true);
     try {
       setSummary(await getOutbreakSummary({ from, to }));
+      setLoadedTo(to);
       setError('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load outbreak signals');
@@ -297,6 +499,13 @@ export default function OutbreaksPage() {
                   >
                     What to do: {signal.advice}
                   </p>
+                  {canSeeEntries ? (
+                    <SignalEntries
+                      key={`${signal.id}|${loadedTo}`}
+                      signal={signal}
+                      to={loadedTo}
+                    />
+                  ) : null}
                 </div>
               </article>
             ))}
