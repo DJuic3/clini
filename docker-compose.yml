@@ -1,18 +1,21 @@
 name: clini
 
+# Values come from .env in this folder (see .env.example); the defaults below are for demos only.
+# MySQL only reads them the first time the mysql_data volume is created.
+
 services:
   mysql:
     image: mysql:8.0
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: root_secret
-      MYSQL_DATABASE: clini_voice_ai
-      MYSQL_USER: clini_voice
-      MYSQL_PASSWORD: clini_voice_secret
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root_secret}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-clini_voice_ai}
+      MYSQL_USER: ${MYSQL_USER:-clini_voice}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-clini_voice_secret}
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uclini_voice", "-pclini_voice_secret"]
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u\"$$MYSQL_USER\" -p\"$$MYSQL_PASSWORD\""]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -28,9 +31,9 @@ services:
     environment:
       MYSQL_HOST: mysql
       MYSQL_PORT: 3306
-      MYSQL_USER: clini_voice
-      MYSQL_PASSWORD: clini_voice_secret
-      MYSQL_DATABASE: clini_voice_ai
+      MYSQL_USER: ${MYSQL_USER:-clini_voice}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-clini_voice_secret}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-clini_voice_ai}
       API_PORT: 4000
       JWT_SECRET: ${JWT_SECRET:-change-me-to-a-long-random-secret}
       WEB_ADMIN_URL: ${WEB_ADMIN_URL:-http://localhost:3000}
