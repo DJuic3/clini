@@ -1,0 +1,57 @@
+name: clini
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root_secret
+      MYSQL_DATABASE: clini_voice_ai
+      MYSQL_USER: clini_voice
+      MYSQL_PASSWORD: clini_voice_secret
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uclini_voice", "-pclini_voice_secret"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/api.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: clini_voice
+      MYSQL_PASSWORD: clini_voice_secret
+      MYSQL_DATABASE: clini_voice_ai
+      API_PORT: 4000
+      JWT_SECRET: ${JWT_SECRET:-change-me-to-a-long-random-secret}
+      WEB_ADMIN_URL: ${WEB_ADMIN_URL:-http://localhost:3000}
+    command: ["sh", "-c", "node apps/api/dist/scripts/migrate.js && node apps/api/dist/index.js"]
+    ports:
+      - "4000:4000"
+    volumes:
+      - api_uploads:/app/apps/api/uploads
+
+  admin:
+    build:
+      context: .
+      dockerfile: infra/docker/admin.Dockerfile
+      args:
+        API_PROXY_TARGET: http://api:4000
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "3000:3000"
+
+volumes:
+  mysql_data:
+  api_uploads:

@@ -23,6 +23,19 @@ Voice-first maternal and under-5 child health triage for Senga, Gweru, Zimbabwe.
 
 Permissions use `resource:action` codes and are enforced in the API.
 
+## Run everything with Docker (Windows, macOS, Linux)
+
+Only Docker Desktop is needed — no Node, Python or MySQL install.
+
+```bash
+docker compose up -d --build
+docker compose exec api node apps/api/dist/scripts/seed.js            # demo users (first time)
+docker compose exec api node apps/api/dist/scripts/seed-patients.js   # optional demo patients
+```
+
+Admin: http://localhost:3000 · API: http://localhost:4000. Migrations run automatically
+each time the API container starts. Stop with `docker compose down` (data is kept).
+
 ## Quick start
 
 ### 1. Install dependencies
