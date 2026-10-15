@@ -29,7 +29,7 @@ class ApiServerOption {
 ///   `--dart-define=LOCAL_API_HOST=192.168.1.20`
 class AppConfig {
   static const serverHost = '64.23.132.106';
-  static const serverPort = 82;
+  static const serverPort = 83;
   static const _selectedServerKey = 'clini_voice_selected_server';
   static const resolvedApiBaseKey = 'clini_voice_resolved_api_base';
 
@@ -72,7 +72,7 @@ class AppConfig {
         localApiHost != '127.0.0.1' &&
         localApiHost != 'localhost') {
       list.add('http://$localApiHost:4000');
-      list.add('http://$localApiHost:82/backend');
+      list.add('http://$localApiHost:83/backend');
     }
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       // Android emulator → host machine loopback
@@ -209,7 +209,10 @@ class AppConfig {
       final response = await client.get(uri).timeout(
             Duration(milliseconds: isCloud ? 3500 : 1800),
           );
-      return response.statusCode >= 200 && response.statusCode < 500;
+      // Another app on the same host/port can answer /health with an HTML 404,
+      // so only accept the CliniVoice API's own health response.
+      return response.statusCode == 200 &&
+          response.body.contains('clini_voice_ai_api');
     } catch (_) {
       return false;
     }

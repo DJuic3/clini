@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../services/api_client.dart';
+import '../../services/auth_controller.dart';
 import '../../theme/app_theme.dart';
 import 'widgets/who_button.dart';
 
@@ -137,6 +138,9 @@ class _SicknessScreenState extends State<SicknessScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final user = context.watch<AuthController>().user;
+    final isCaregiver = user?.isCaregiver == true && user?.isMother != true;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Record sickness')),
       body: ListView(
@@ -151,9 +155,11 @@ class _SicknessScreenState extends State<SicknessScreen> {
                 color: AppColors.primary.withValues(alpha: 0.16),
               ),
             ),
-            child: const Text(
-              'Tap how you or your child feel. We will assess risk and alert your care team when needed.',
-              style: TextStyle(color: AppColors.ink, height: 1.4),
+            child: Text(
+              isCaregiver
+                  ? 'Tap how you or the child feel. We will assess risk and alert the care team when needed.'
+                  : 'Tap how you or your child feel. We will assess risk and alert your care team when needed.',
+              style: const TextStyle(color: AppColors.ink, height: 1.4),
             ),
           ),
           const SizedBox(height: 18),
@@ -180,7 +186,7 @@ class _SicknessScreenState extends State<SicknessScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: WhoButton(
-                  label: 'My child',
+                  label: isCaregiver ? 'Child' : 'My child',
                   active: _who == 'child',
                   onTap: () => setState(() {
                     _who = 'child';

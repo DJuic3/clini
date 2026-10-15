@@ -15,10 +15,41 @@ class ChildrenScreen extends StatefulWidget {
   State<ChildrenScreen> createState() => _ChildrenScreenState();
 }
 
+enum _ChildFilter { all, risk, girls, boys, under1, age1to2, age3to5 }
+
+extension on _ChildFilter {
+  String get label => switch (this) {
+        _ChildFilter.all => 'All',
+        _ChildFilter.risk => 'Risk flags',
+        _ChildFilter.girls => 'Girls',
+        _ChildFilter.boys => 'Boys',
+        _ChildFilter.under1 => 'Under 1',
+        _ChildFilter.age1to2 => '1–2 yrs',
+        _ChildFilter.age3to5 => '3–5 yrs',
+      };
+
+  bool matches(ChildSummary child) {
+    final age = child.ageYears;
+    return switch (this) {
+      _ChildFilter.all => true,
+      _ChildFilter.risk => child.hasRiskFlags,
+      _ChildFilter.girls => child.sex == 'female',
+      _ChildFilter.boys => child.sex == 'male',
+      _ChildFilter.under1 => age != null && age < 1,
+      _ChildFilter.age1to2 => age != null && age >= 1 && age < 3,
+      _ChildFilter.age3to5 => age != null && age >= 3 && age <= 5,
+    };
+  }
+}
+
 class _ChildrenScreenState extends State<ChildrenScreen>
     with WidgetsBindingObserver {
   late Future<List<ChildSummary>> _future;
   DateTime? _lastReloadAt;
+  final _searchController = TextEditingController();
+  String _query = '';
+  _ChildFilter _filter = _ChildFilter.all;
+  String? _ward;
 
   @override
   void initState() {
@@ -30,7 +61,44 @@ class _ChildrenScreenState extends State<ChildrenScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _searchController.dispose();
     super.dispose();
+  }
+
+  bool get _hasActiveFilters =>
+      _query.isNotEmpty || _filter != _ChildFilter.all || _ward != null;
+
+  void _clearFilters() {
+    _searchController.clear();
+    setState(() {
+      _query = '';
+      _filter = _ChildFilter.all;
+      _ward = null;
+    });
+  }
+
+  List<ChildSummary> _applyFilters(List<ChildSummary> children) {
+    final terms = _query
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((t) => t.isNotEmpty)
+        .toList();
+    return children.where((child) {
+      if (!_filter.matches(child)) return false;
+      if (_ward != null && (child.wardName ?? '').trim() != _ward) {
+        return false;
+      }
+      if (terms.isEmpty) return true;
+      final haystack = [
+        child.fullName,
+        child.guardianNames,
+        child.systemChildId,
+        child.wardName,
+        child.facilityName,
+        child.activeRiskFlags,
+      ].whereType<String>().join(' ').toLowerCase();
+      return terms.every(haystack.contains);
+    }).toList();
   }
 
   @override
@@ -158,19 +226,124 @@ class _ChildrenScreenState extends State<ChildrenScreen>
           }
 
           if (isCaregiver) {
+            final wards = children
+                .map((c) => (c.wardName ?? '').trim())
+                .where((w) => w.isNotEmpty)
+                .toSet()
+                .toList()
+              ..sort();
+            final visible = _applyFilters(children);
             return RefreshIndicator(
               onRefresh: _reload,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
                 children: [
-                  Text(
-                    '${children.length} child${children.length == 1 ? '' : 'ren'} in your wards',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13,
-                      color: AppColors.ink,
+                  TextField(
+                    controller: _searchController,
+                    textInputAction: TextInputAction.search,
+                    onChanged: (value) =>
+                        setState(() => _query = value.trim()),
+                    decoration: InputDecoration(
+                      hintText: 'Search name, guardian, child ID, ward',
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      suffixIcon: _query.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Clear search',
+                              icon: const Icon(Icons.close_rounded),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _query = '');
+                              },
+                            ),
+                      isDense: true,
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: AppColors.border),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: AppColors.border),
+                      ),
                     ),
+                  ),
+                  const SizedBox(height: 10),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final filter in _ChildFilter.values)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              label: Text(filter.label),
+                              selected: _filter == filter,
+                              visualDensity: VisualDensity.compact,
+                              onSelected: (_) =>
+                                  setState(() => _filter = filter),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (wards.length > 1) ...[
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String?>(
+                      initialValue: _ward,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: 'Ward',
+                        prefixIcon: const Icon(Icons.place_outlined),
+                        isDense: true,
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      items: [
+                        const DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text('All wards'),
+                        ),
+                        for (final ward in wards)
+                          DropdownMenuItem<String?>(
+                            value: ward,
+                            child: Text(ward, overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                      onChanged: (value) => setState(() => _ward = value),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _hasActiveFilters
+                              ? 'Showing ${visible.length} of ${children.length} children'
+                              : '${children.length} child${children.length == 1 ? '' : 'ren'} in your wards',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                            color: AppColors.ink,
+                          ),
+                        ),
+                      ),
+                      if (_hasActiveFilters)
+                        TextButton(
+                          onPressed: _clearFilters,
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          child: const Text('Clear filters'),
+                        ),
+                    ],
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -184,27 +357,56 @@ class _ChildrenScreenState extends State<ChildrenScreen>
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: AppColors.border),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Column(
-                      children: [
-                        for (var i = 0; i < children.length; i++) ...[
-                          if (i > 0)
-                            const Divider(height: 1, color: AppColors.border),
-                          _CaregiverChildRow(
-                            child: children[i],
-                            onTap: () =>
-                                context.push('/children/${children[i].id}'),
+                  if (visible.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 32),
+                      child: Column(
+                        children: [
+                          const Icon(
+                            Icons.search_off_rounded,
+                            color: AppColors.muted,
+                            size: 32,
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'No children match these filters',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.ink,
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: _clearFilters,
+                            child: const Text('Clear filters'),
                           ),
                         ],
-                      ],
+                      ),
+                    )
+                  else
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < visible.length; i++) ...[
+                            if (i > 0)
+                              const Divider(
+                                height: 1,
+                                color: AppColors.border,
+                              ),
+                            _CaregiverChildRow(
+                              child: visible[i],
+                              onTap: () =>
+                                  context.push('/children/${visible[i].id}'),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  ),
                 ],
               ),
             );

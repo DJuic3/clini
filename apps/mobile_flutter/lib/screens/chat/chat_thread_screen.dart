@@ -500,6 +500,10 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                         : Builder(
                             builder: (context) {
                               final items = _buildItems();
+                              final viewerId =
+                                  context.read<AuthController>().user?.id ?? 0;
+                              final motherUserId =
+                                  _conversation?.motherUserId;
                               return ListView.builder(
                                 controller: _scroll,
                                 padding:
@@ -510,7 +514,18 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                                   if (item.dayLabel != null) {
                                     return _DayChip(label: item.dayLabel!);
                                   }
-                                  return _Bubble(message: item.message!);
+                                  final message = item.message!;
+                                  return _Bubble(
+                                    message: message,
+                                    mine: message.isOnViewerSide(
+                                      viewerId: viewerId,
+                                      motherUserId: motherUserId,
+                                    ),
+                                    showSenderName: message.senderName
+                                            .isNotEmpty &&
+                                        message.senderUserId != viewerId &&
+                                        !message.mine,
+                                  );
                                 },
                               );
                             },
@@ -596,13 +611,18 @@ class _EmptyThread extends StatelessWidget {
 }
 
 class _Bubble extends StatelessWidget {
-  const _Bubble({required this.message});
+  const _Bubble({
+    required this.message,
+    required this.mine,
+    required this.showSenderName,
+  });
 
   final CareMessage message;
+  final bool mine;
+  final bool showSenderName;
 
   @override
   Widget build(BuildContext context) {
-    final mine = message.mine;
     final timeLabel = formatMessageClock(message.createdAt);
     final maxWidth = MediaQuery.of(context).size.width * 0.78;
     final hasMedia = message.isVoice || message.isImage || message.isFile;
@@ -642,7 +662,7 @@ class _Bubble extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              if (!mine && message.senderName.isNotEmpty) ...[
+              if (showSenderName) ...[
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Padding(

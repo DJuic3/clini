@@ -193,6 +193,68 @@ async function caregiverOwnsChildInScope(
   return scoped.some((child) => Number(child.id) === childId);
 }
 
+type ChildEditor = {
+  id: number;
+  facilityId?: number | null;
+  roles: string[];
+  permissions: string[];
+};
+
+/** Clinic staff may edit any child; caregivers only children in their wards/facility. */
+async function canEditChild(user: ChildEditor, childId: number) {
+  if (
+    user.permissions.includes('user:manage') ||
+    user.permissions.includes('patient:read_facility') ||
+    user.permissions.includes('patient:read_all')
+  ) {
+    return true;
+  }
+  if (user.roles.includes('caregiver')) {
+    return caregiverOwnsChildInScope(user, childId);
+  }
+  return false;
+}
+
+const CHILD_EDIT_DENIED =
+  'You can only edit children in your assigned wards or facility';
+
+const childProfilePatchSchema = childProfileSchema
+  .pick({
+    full_name: true,
+    date_of_birth: true,
+    sex: true,
+    birth_weight_kg: true,
+    birth_height_cm: true,
+    place_of_birth_name: true,
+    current_address: true,
+    current_location: true,
+    notes: true,
+  })
+  .extend({
+    place_of_birth: z
+      .enum(['hospital', 'clinic', 'home', 'other', 'unknown'])
+      .optional(),
+  })
+  .partial()
+  .strict();
+
+const guardianSchema = z
+  .object({
+    full_name: z.string().trim().min(2),
+    relationship: z
+      .enum(['mother', 'father', 'grandparent', 'aunt_uncle', 'guardian', 'caregiver', 'other'])
+      .default('guardian'),
+    phone: optionalText,
+    secondary_phone: optionalText,
+    address: optionalText,
+    location: optionalText,
+    preferred_language: optionalText,
+    is_primary: z.boolean().optional(),
+    lives_with_child: z.boolean().optional(),
+    notes: optionalText,
+  })
+  .strict();
+
 /** Caregiver schedules a visit/vaccine for a child in their ward/facility. */
 router.post(
   '/mine/schedule',
@@ -420,6 +482,7 @@ router.get(
         notes: profile.notes,
         profileConfirmed: !!profile.profile_confirmed_at,
         guardians: guardians.map((g) => ({
+          id: Number(g.id),
           fullName: g.full_name,
           relationship: g.relationship,
           phone: g.phone,
@@ -435,6 +498,227 @@ router.get(
         sickAssessments: related.sickAssessments?.slice(0, 5) ?? [],
       },
     });
+  },
+);
+
+const childEditPermissions = requireAnyPermissions(
+  'baby_clinic:read',
+  'baby_clinic:manage',
+  'patient:create',
+  'user:manage',
+);
+
+function parseId(value: string) {
+  const id = Number(value);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/** Caregiver edits a child's basic profile (only the fields sent are changed). */
+router.patch('/mine/:childId', childEditPermissions, async (req, res) => {
+  const childId = parseId(String(req.params.childId));
+  if (!childId) {
+    return res.status(400).json({ error: 'Invalid child id' });
+  }
+  const parsed = childProfilePatchSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.flatten() });
+  }
+  const changes = Object.fromEntries(
+    Object.entries(parsed.data).filter(([, value]) => value !== undefined),
+  );
+  if (Object.keys(changes).length === 0) {
+    return res.status(400).json({ error: 'No changes provided' });
+  }
+  if (!(await canEditChild(req.user!, childId))) {
+    return res.status(403).json({ error: CHILD_EDIT_DENIED });
+  }
+
+  const existing = await getChildProfileById(childId);
+  if (!existing) {
+    return res.status(404).json({ error: 'Child not found' });
+  }
+
+  await updateChildProfile(childId, {
+    ...(changes as Partial<Parameters<typeof updateChildProfile>[1]>),
+    updated_by_user_id: req.user!.id,
+  } as Parameters<typeof updateChildProfile>[1]);
+
+  await writeAudit({
+    userId: req.user!.id,
+    action: 'child_profile.update',
+    resourceType: 'child_profile',
+    resourceId: childId,
+    metadata: { fields: Object.keys(changes), via: 'mobile' },
+  });
+
+  return res.json({ success: true });
+});
+
+/** Caregiver adds a guardian to a child. */
+router.post('/mine/:childId/guardians', childEditPermissions, async (req, res) => {
+  const childId = parseId(String(req.params.childId));
+  if (!childId) {
+    return res.status(400).json({ error: 'Invalid child id' });
+  }
+  const parsed = guardianSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.flatten() });
+  }
+  if (!(await canEditChild(req.user!, childId))) {
+    return res.status(403).json({ error: CHILD_EDIT_DENIED });
+  }
+  if (!(await getChildProfileById(childId))) {
+    return res.status(404).json({ error: 'Child not found' });
+  }
+
+  const guardianId = await createGuardianForChild(childId, req.user!.id, parsed.data);
+
+  await writeAudit({
+    userId: req.user!.id,
+    action: 'child_guardian.create',
+    resourceType: 'child_profile',
+    resourceId: childId,
+    metadata: { guardianId, via: 'mobile' },
+  });
+
+  return res.status(201).json({ guardianId });
+});
+
+/** Caregiver edits one of the child's guardians (only the fields sent are changed). */
+router.patch(
+  '/mine/:childId/guardians/:guardianId',
+  childEditPermissions,
+  async (req, res) => {
+    const childId = parseId(String(req.params.childId));
+    const guardianId = parseId(String(req.params.guardianId));
+    if (!childId || !guardianId) {
+      return res.status(400).json({ error: 'Invalid id' });
+    }
+    const parsed = guardianSchema.partial().safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.flatten() });
+    }
+    if (!(await canEditChild(req.user!, childId))) {
+      return res.status(403).json({ error: CHILD_EDIT_DENIED });
+    }
+
+    const current = (await getGuardiansForChildProfile(childId)).find(
+      (g) => Number(g.id) === guardianId,
+    );
+    if (!current) {
+      return res.status(404).json({ error: 'Guardian not found for this child' });
+    }
+
+    // The service rewrites relationship/flags on every update, so start from
+    // the stored values and apply only what was sent.
+    const changes = Object.fromEntries(
+      Object.entries(parsed.data).filter(([, value]) => value !== undefined),
+    );
+    await updateGuardianForChild(childId, guardianId, req.user!.id, {
+      identity_type: current.identity_type,
+      relationship: current.relationship,
+      is_primary: Boolean(current.is_primary),
+      lives_with_child: Boolean(current.lives_with_child),
+      has_medical_decision_authority: Boolean(current.has_medical_decision_authority),
+      ...changes,
+    });
+
+    await writeAudit({
+      userId: req.user!.id,
+      action: 'child_guardian.update',
+      resourceType: 'child_profile',
+      resourceId: childId,
+      metadata: { guardianId, fields: Object.keys(changes), via: 'mobile' },
+    });
+
+    return res.json({ success: true });
+  },
+);
+
+/** Caregiver adds a health record (growth, immunization, visit, …) to a child. */
+router.post(
+  '/mine/:childId/records/:section',
+  childEditPermissions,
+  async (req, res) => {
+    const childId = parseId(String(req.params.childId));
+    const section = String(req.params.section);
+    if (!childId) {
+      return res.status(400).json({ error: 'Invalid child id' });
+    }
+    if (!isChildRecordSection(section)) {
+      return res.status(400).json({ error: 'Invalid child record section' });
+    }
+    const parsed = looseRecordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.flatten() });
+    }
+    if (!(await canEditChild(req.user!, childId))) {
+      return res.status(403).json({ error: CHILD_EDIT_DENIED });
+    }
+    if (!(await getChildProfileById(childId))) {
+      return res.status(404).json({ error: 'Child not found' });
+    }
+
+    const recordId = await createChildRelatedRecord(
+      childId,
+      section,
+      req.user!.id,
+      parsed.data,
+    );
+
+    await writeAudit({
+      userId: req.user!.id,
+      action: `child_${section}.create`,
+      resourceType: 'child_profile',
+      resourceId: childId,
+      metadata: { recordId, via: 'mobile' },
+    });
+
+    return res.status(201).json({ recordId });
+  },
+);
+
+/** Caregiver edits an existing health record of a child. */
+router.patch(
+  '/mine/:childId/records/:section/:recordId',
+  childEditPermissions,
+  async (req, res) => {
+    const childId = parseId(String(req.params.childId));
+    const recordId = parseId(String(req.params.recordId));
+    const section = String(req.params.section);
+    if (!childId || !recordId) {
+      return res.status(400).json({ error: 'Invalid id' });
+    }
+    if (!isChildRecordSection(section)) {
+      return res.status(400).json({ error: 'Invalid child record section' });
+    }
+    const parsed = looseRecordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.flatten() });
+    }
+    if (!(await canEditChild(req.user!, childId))) {
+      return res.status(403).json({ error: CHILD_EDIT_DENIED });
+    }
+
+    let ok: boolean;
+    try {
+      ok = await updateChildRelatedRecord(childId, section, recordId, parsed.data);
+    } catch {
+      return res.status(400).json({ error: 'No valid fields to update' });
+    }
+    if (!ok) {
+      return res.status(404).json({ error: 'Child record not found' });
+    }
+
+    await writeAudit({
+      userId: req.user!.id,
+      action: `child_${section}.update`,
+      resourceType: 'child_profile',
+      resourceId: childId,
+      metadata: { recordId, via: 'mobile' },
+    });
+
+    return res.json({ success: true });
   },
 );
 

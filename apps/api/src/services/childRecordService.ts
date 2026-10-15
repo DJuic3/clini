@@ -59,6 +59,9 @@ export interface GuardianRow {
   email?: string | null;
   relationship: string | null;
   is_primary?: number;
+  identity_type?: string | null;
+  lives_with_child?: number;
+  has_medical_decision_authority?: number;
 }
 
 export function parseSymptoms(

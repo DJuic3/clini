@@ -8,6 +8,8 @@ class ChildSummary {
     required this.facilityName,
     this.wardName,
     required this.activeRiskFlags,
+    this.guardianNames,
+    this.systemChildId,
   });
 
   final int id;
@@ -18,6 +20,11 @@ class ChildSummary {
   final String? facilityName;
   final String? wardName;
   final String? activeRiskFlags;
+  final String? guardianNames;
+  final String? systemChildId;
+
+  bool get hasRiskFlags =>
+      activeRiskFlags != null && activeRiskFlags!.trim().isNotEmpty;
 
   factory ChildSummary.fromJson(Map<String, dynamic> json) {
     return ChildSummary(
@@ -29,6 +36,8 @@ class ChildSummary {
       facilityName: json['facilityName'] as String?,
       wardName: json['wardName'] as String?,
       activeRiskFlags: json['activeRiskFlags'] as String?,
+      guardianNames: json['guardianNames'] as String?,
+      systemChildId: json['systemChildId']?.toString(),
     );
   }
 }
