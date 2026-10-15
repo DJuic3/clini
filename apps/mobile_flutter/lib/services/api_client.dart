@@ -395,6 +395,54 @@ class ApiClient {
     return ChildDetail.fromJson(data['child'] as Map<String, dynamic>);
   }
 
+  /// Caregiver/clinic edit of a child's basic details. Send only changed fields
+  /// (snake_case keys, e.g. `full_name`, `date_of_birth`, `notes`).
+  Future<void> updateMyChild(int childId, Map<String, dynamic> changes) async {
+    await request(
+      '/children/mine/$childId',
+      method: 'PATCH',
+      body: changes,
+    );
+  }
+
+  Future<int> addChildGuardian(
+    int childId,
+    Map<String, dynamic> guardian,
+  ) async {
+    final data = await request(
+      '/children/mine/$childId/guardians',
+      method: 'POST',
+      body: guardian,
+    );
+    return (data['guardianId'] as num).toInt();
+  }
+
+  Future<void> updateChildGuardian(
+    int childId,
+    int guardianId,
+    Map<String, dynamic> changes,
+  ) async {
+    await request(
+      '/children/mine/$childId/guardians/$guardianId',
+      method: 'PATCH',
+      body: changes,
+    );
+  }
+
+  /// Adds a health record; [section] is e.g. `growth`, `immunizations`.
+  Future<int> addChildRecord(
+    int childId,
+    String section,
+    Map<String, dynamic> record,
+  ) async {
+    final data = await request(
+      '/children/mine/$childId/records/$section',
+      method: 'POST',
+      body: record,
+    );
+    return (data['recordId'] as num).toInt();
+  }
+
   Future<List<EncounterSummary>> listEncounters() async {
     final data = await request('/encounters');
     return (data['encounters'] as List<dynamic>? ?? const [])

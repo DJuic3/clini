@@ -6,6 +6,7 @@ import '../models/models.dart';
 import '../services/api_client.dart';
 import '../services/auth_controller.dart';
 import '../theme/app_theme.dart';
+import 'child_edit_screens.dart';
 import 'shell_screen.dart';
 
 class ChildrenScreen extends StatefulWidget {
@@ -531,8 +532,21 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
     await _future;
   }
 
+  Future<void> _openEditor(Widget screen, String savedMessage) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => screen),
+    );
+    if (saved != true || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(savedMessage)),
+    );
+    await _reload();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final canEdit =
+        context.watch<AuthController>().user?.canEditChildRecords == true;
     return Scaffold(
       body: FutureBuilder<ChildDetail>(
         future: _future,
@@ -599,6 +613,18 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                       context.go('/children');
                     },
                   ),
+                  actions: [
+                    if (canEdit)
+                      IconButton(
+                        tooltip: 'Edit child details',
+                        icon: const Icon(Icons.edit_outlined),
+                        color: Colors.white,
+                        onPressed: () => _openEditor(
+                          EditChildDetailsScreen(child: child),
+                          'Child details saved',
+                        ),
+                      ),
+                  ],
                   flexibleSpace: FlexibleSpaceBar(
                     background: Container(
                       decoration: const BoxDecoration(
@@ -758,6 +784,16 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                         title: 'Guardians',
                         emptyText: 'No guardians listed yet',
                         isEmpty: child.guardians.isEmpty,
+                        action: canEdit
+                            ? _SectionAction(
+                                label: 'Add',
+                                icon: Icons.person_add_alt_1_outlined,
+                                onPressed: () => _openEditor(
+                                  EditGuardianScreen(childId: child.id),
+                                  'Guardian added',
+                                ),
+                              )
+                            : null,
                         child: Column(
                           children: child.guardians.map((g) {
                             final name = (g['fullName'] ?? 'Guardian').toString();
@@ -840,6 +876,22 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                                       ],
                                     ),
                                   ),
+                                  if (canEdit && g['id'] != null)
+                                    IconButton(
+                                      tooltip: 'Edit guardian',
+                                      icon: const Icon(
+                                        Icons.edit_outlined,
+                                        size: 18,
+                                      ),
+                                      color: AppColors.muted,
+                                      onPressed: () => _openEditor(
+                                        EditGuardianScreen(
+                                          childId: child.id,
+                                          guardian: g,
+                                        ),
+                                        'Guardian saved',
+                                      ),
+                                    ),
                                 ],
                               ),
                             );
@@ -891,6 +943,16 @@ class _ChildDetailScreenState extends State<ChildDetailScreen> {
                         title: 'Latest growth',
                         emptyText: 'No growth records yet',
                         isEmpty: latestGrowth == null,
+                        action: canEdit
+                            ? _SectionAction(
+                                label: 'Add',
+                                icon: Icons.add_rounded,
+                                onPressed: () => _openEditor(
+                                  AddGrowthScreen(childId: child.id),
+                                  'Growth measurement saved',
+                                ),
+                              )
+                            : null,
                         child: Row(
                           children: [
                             Expanded(
@@ -1277,6 +1339,7 @@ class _ProfileSection extends StatelessWidget {
     required this.child,
     this.emptyText,
     this.isEmpty = false,
+    this.action,
   });
 
   final IconData icon;
@@ -1284,6 +1347,7 @@ class _ProfileSection extends StatelessWidget {
   final Widget child;
   final String? emptyText;
   final bool isEmpty;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -1310,14 +1374,17 @@ class _ProfileSection extends StatelessWidget {
                 child: Icon(icon, size: 18, color: AppColors.primary),
               ),
               const SizedBox(width: 10),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16,
-                  color: AppColors.ink,
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                    color: AppColors.ink,
+                  ),
                 ),
               ),
+              ?action,
             ],
           ),
           const SizedBox(height: 12),
@@ -1330,6 +1397,28 @@ class _ProfileSection extends StatelessWidget {
             child,
         ],
       ),
+    );
+  }
+}
+
+class _SectionAction extends StatelessWidget {
+  const _SectionAction({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon, size: 18),
+      label: Text(label),
+      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
     );
   }
 }

@@ -31,6 +31,14 @@ class AuthUser {
 
   bool get isMother => roles.contains('mother');
   bool get isCaregiver => roles.contains('caregiver');
+
+  /// Matches the API rule for `/children/mine/:id` edits; the API still
+  /// checks that the child is in the caregiver's wards.
+  bool get canEditChildRecords =>
+      isCaregiver ||
+      permissions.contains('user:manage') ||
+      permissions.contains('patient:read_facility') ||
+      permissions.contains('patient:read_all');
   bool get canCreateEncounter => permissions.contains('encounter:create');
   bool get canReadPatients =>
       permissions.contains('patient:create') ||
