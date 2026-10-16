@@ -11,9 +11,11 @@ import 'services/auth_controller.dart';
 import 'services/local_notification_service.dart';
 import 'services/notification_delivery_controller.dart';
 import 'services/notification_toast_controller.dart';
+import 'services/offline_controller.dart';
 import 'services/unread_inbox_controller.dart';
 import 'theme/app_theme.dart';
 import 'widgets/notification_toast_host.dart';
+import 'widgets/offline_banner.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,6 +34,8 @@ Future<void> main() async {
 
   final session = SessionStore();
   final api = ApiClient(session);
+  final offline = OfflineController(api: api);
+  await offline.start();
   final auth = AuthController(api, session);
   final inbox = UnreadInboxController(api);
   final prefs = await AppPreferences.load();
@@ -60,6 +64,7 @@ Future<void> main() async {
     MultiProvider(
       providers: [
         Provider.value(value: api),
+        ChangeNotifierProvider.value(value: offline),
         ChangeNotifierProvider.value(value: auth),
         ChangeNotifierProvider.value(value: prefs),
         ChangeNotifierProvider.value(value: inbox),
@@ -85,14 +90,17 @@ class CliniVoiceApp extends StatefulWidget {
   State<CliniVoiceApp> createState() => _CliniVoiceAppState();
 }
 
-class _CliniVoiceAppState extends State<CliniVoiceApp> {
+class _CliniVoiceAppState extends State<CliniVoiceApp>
+    with WidgetsBindingObserver {
   AuthController? _auth;
   UnreadInboxController? _inbox;
+  OfflineController? _offline;
   bool? _wasAuthenticated;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final payload =
           await LocalNotificationService.instance.takeLaunchPayload();
@@ -104,10 +112,18 @@ class _CliniVoiceAppState extends State<CliniVoiceApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _offline?.syncIfNeeded();
+    }
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final auth = context.read<AuthController>();
     final inbox = context.read<UnreadInboxController>();
+    _offline = context.read<OfflineController>();
     if (!identical(_auth, auth)) {
       _auth?.removeListener(_onAuthChanged);
       _auth = auth;
@@ -126,6 +142,8 @@ class _CliniVoiceAppState extends State<CliniVoiceApp> {
       inbox.refresh();
       widget.delivery.onAuthenticated();
       widget.delivery.start();
+      // After sign-in, push any sickness/edits saved while offline.
+      _offline?.syncIfNeeded();
     } else if (!now && _wasAuthenticated == true) {
       inbox.clear();
       widget.delivery.onLoggedOut();
@@ -136,6 +154,7 @@ class _CliniVoiceAppState extends State<CliniVoiceApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _auth?.removeListener(_onAuthChanged);
     widget.delivery.stop();
     super.dispose();
@@ -154,8 +173,10 @@ class _CliniVoiceAppState extends State<CliniVoiceApp> {
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(prefs.textScale),
           ),
-          child: NotificationToastHost(
-            child: child ?? const SizedBox.shrink(),
+          child: OfflineBannerHost(
+            child: NotificationToastHost(
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
         );
       },

@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 
 import '../config/app_config.dart';
 import '../models/models.dart';
+import 'offline_controller.dart';
 
 class ApiException implements Exception {
   ApiException(this.message);
@@ -163,19 +164,82 @@ class ApiClient {
   final SessionStore _session;
   final http.Client _http = http.Client();
   Future<void> Function()? onUnauthorized;
+  OfflineController? _offline;
+
+  void attachOffline(OfflineController offline) {
+    _offline = offline;
+  }
 
   Uri _uri(String path) => Uri.parse('${AppConfig.apiBaseUrl}$path');
+
+  bool _isNetworkFailure(Object err) {
+    final text = err.toString();
+    return text.contains('TimeoutException') ||
+        text.contains('timed out') ||
+        text.contains('SocketException') ||
+        text.contains('Connection refused') ||
+        text.contains('Failed host lookup') ||
+        text.contains('Network is unreachable') ||
+        text.contains('ClientException');
+  }
+
+  /// Lightweight reachability check against `/health` (no auth, no offline short-circuit).
+  Future<bool> pingHealth({Duration timeout = const Duration(seconds: 4)}) async {
+    try {
+      final response = await _http
+          .get(_uri('/health'), headers: const {'Accept': 'application/json'})
+          .timeout(timeout);
+      return response.statusCode >= 200 && response.statusCode < 500;
+    } catch (_) {
+      return false;
+    }
+  }
 
   Future<Map<String, dynamic>> request(
     String path, {
     String method = 'GET',
     Map<String, dynamic>? body,
+    bool cacheGet = true,
+    bool queueWhenOffline = false,
+    String? offlineLabel,
+    bool forceNetwork = false,
   }) async {
     final token = await _session.getToken();
     final headers = <String, String>{
       'Content-Type': 'application/json',
       if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
     };
+
+    Future<Map<String, dynamic>> handleOffline() async {
+      final offline = _offline;
+      if (method == 'GET' && cacheGet && offline != null) {
+        final cached = await offline.store.getCache(path);
+        if (cached != null) {
+          offline.markServedFromCache(cached.savedAt);
+          return cached.data;
+        }
+      }
+      if (method != 'GET' && queueWhenOffline && offline != null) {
+        await offline.enqueueWrite(
+          method: method,
+          path: path,
+          body: body,
+          label: offlineLabel,
+        );
+        offline.markNetworkDown();
+        throw OfflineQueuedException(
+          offlineLabel == null
+              ? 'You are offline. Your change was saved on this phone and will sync when you are back online.'
+              : '$offlineLabel saved on this phone. It will sync when you are back online.',
+        );
+      }
+      offline?.markNetworkDown();
+      throw ApiException(_networkMessage('offline'));
+    }
+
+    if (!forceNetwork && _offline?.isOffline == true) {
+      return handleOffline();
+    }
 
     try {
       late http.Response response;
@@ -230,20 +294,23 @@ class ApiClient {
         final error = decoded['error'];
         throw ApiException(_formatError(error, response.statusCode));
       }
+
+      _offline?.markNetworkOk();
+      if (method == 'GET' && cacheGet) {
+        await _offline?.store.putCache(path, decoded);
+      }
       return decoded;
+    } on AuthException {
+      rethrow;
+    } on OfflineQueuedException {
+      rethrow;
     } on ApiException {
       rethrow;
     } on http.ClientException catch (err) {
+      if (_isNetworkFailure(err)) return handleOffline();
       throw ApiException(_networkMessage(err.message));
     } catch (err) {
-      final text = err.toString();
-      if (text.contains('TimeoutException') ||
-          text.contains('timed out') ||
-          text.contains('SocketException') ||
-          text.contains('Connection refused') ||
-          text.contains('Failed host lookup')) {
-        throw ApiException(_networkMessage(text));
-      }
+      if (_isNetworkFailure(err)) return handleOffline();
       rethrow;
     }
   }
@@ -311,6 +378,8 @@ class ApiClient {
     final data = await request(
       '/encounters',
       method: 'POST',
+      queueWhenOffline: true,
+      offlineLabel: 'Sickness / triage record',
       body: {
         'encounterType': encounterType,
         'inputMode': inputMode,
@@ -369,6 +438,8 @@ class ApiClient {
     final data = await request(
       '/children/mine/schedule',
       method: 'POST',
+      queueWhenOffline: true,
+      offlineLabel: 'Visit / vaccine schedule',
       body: {
         'kind': kind,
         'childId': childId,
@@ -402,6 +473,8 @@ class ApiClient {
       '/children/mine/$childId',
       method: 'PATCH',
       body: changes,
+      queueWhenOffline: true,
+      offlineLabel: 'Child details update',
     );
   }
 
@@ -413,8 +486,10 @@ class ApiClient {
       '/children/mine/$childId/guardians',
       method: 'POST',
       body: guardian,
+      queueWhenOffline: true,
+      offlineLabel: 'New guardian',
     );
-    return (data['guardianId'] as num).toInt();
+    return (data['guardianId'] as num?)?.toInt() ?? 0;
   }
 
   Future<void> updateChildGuardian(
@@ -426,6 +501,8 @@ class ApiClient {
       '/children/mine/$childId/guardians/$guardianId',
       method: 'PATCH',
       body: changes,
+      queueWhenOffline: true,
+      offlineLabel: 'Guardian update',
     );
   }
 
@@ -439,8 +516,10 @@ class ApiClient {
       '/children/mine/$childId/records/$section',
       method: 'POST',
       body: record,
+      queueWhenOffline: true,
+      offlineLabel: 'Child health record',
     );
-    return (data['recordId'] as num).toInt();
+    return (data['recordId'] as num?)?.toInt() ?? 0;
   }
 
   Future<List<EncounterSummary>> listEncounters() async {
@@ -459,6 +538,8 @@ class ApiClient {
     final data = await request(
       '/incidents',
       method: 'POST',
+      queueWhenOffline: true,
+      offlineLabel: 'Care-team alert',
       body: {
         'category': category,
         'title': title,
@@ -466,7 +547,7 @@ class ApiClient {
         'severity': severity,
       },
     );
-    return (data['incidentId'] as num).toInt();
+    return (data['incidentId'] as num?)?.toInt() ?? 0;
   }
 
   Future<CareIncident> getIncident(int incidentId) async {
@@ -566,8 +647,10 @@ class ApiClient {
       '/care/conversations/$conversationId/messages',
       method: 'POST',
       body: {'body': body},
+      queueWhenOffline: true,
+      offlineLabel: 'Chat message',
     );
-    return (data['messageId'] as num).toInt();
+    return (data['messageId'] as num?)?.toInt() ?? 0;
   }
 
   Future<int> sendVoiceNote(

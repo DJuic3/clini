@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 
 import '../../services/api_client.dart';
 import '../../services/auth_controller.dart';
+import '../../services/local_risk.dart';
+import '../../services/offline_controller.dart';
 import '../../theme/app_theme.dart';
 import 'widgets/who_button.dart';
 
@@ -77,6 +79,7 @@ class _SicknessScreenState extends State<SicknessScreen> {
     setState(() => _loading = true);
     try {
       final api = context.read<ApiClient>();
+      final offline = context.read<OfflineController>();
       final options = _options;
       final symptoms = <String, dynamic>{
         for (final item in options) item.key: _selected.contains(item.key),
@@ -84,34 +87,85 @@ class _SicknessScreenState extends State<SicknessScreen> {
         if (_who == 'child') 'ageYears': double.tryParse(_childAge.text.trim()),
         if (_notes.text.trim().isNotEmpty) 'otherSymptoms': [_notes.text.trim()],
       };
+      final labels = options
+          .where((item) => _selected.contains(item.key))
+          .map((item) => item.label)
+          .toList();
+      final notes = _notes.text.trim().isEmpty ? null : _notes.text.trim();
+      final incidentTitle = _who == 'me'
+          ? 'Mother reported feeling unwell'
+          : 'Mother reported child sickness';
+      final incidentDescription = [
+        if (labels.isNotEmpty) 'Symptoms: ${labels.join(', ')}',
+        ?notes,
+      ].join('\n');
+
+      // Offline path: queue for push on reconnect / next app load, still show guidance.
+      if (offline.isOffline) {
+        final local = assessRiskLocally(symptoms);
+        await offline.enqueueWrite(
+          method: 'POST',
+          path: '/encounters',
+          label: 'Sickness / triage record',
+          body: {
+            'encounterType': _who == 'me' ? 'maternal' : 'child',
+            'inputMode': 'form',
+            'symptoms': symptoms,
+            'notes': ?notes,
+          },
+        );
+        await offline.enqueueWrite(
+          method: 'POST',
+          path: '/incidents',
+          label: 'Care-team alert',
+          body: {
+            'category': 'sickness',
+            'title': incidentTitle,
+            'description': incidentDescription,
+            'severity': local.riskLevel,
+          },
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Saved on this phone. It will upload automatically when you have internet.',
+            ),
+          ),
+        );
+        context.push('/result', extra: {
+          'riskLevel': local.riskLevel,
+          'score': local.score,
+          'action': local.recommendedAction,
+          'rationale': local.rationale,
+          'protocols': local.protocolSnippets,
+          'encounterId': null,
+          'referralId': null,
+          'queuedOffline': true,
+        });
+        return;
+      }
 
       final triage = await api.createEncounter(
         encounterType: _who == 'me' ? 'maternal' : 'child',
         symptoms: symptoms,
-        notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+        notes: notes,
       );
 
       // Care-team alert is best-effort so assessment still completes.
       try {
-        final labels = options
-            .where((item) => _selected.contains(item.key))
-            .map((item) => item.label)
-            .toList();
         await api.createIncident(
           category: 'sickness',
-          title: _who == 'me'
-              ? 'Mother reported feeling unwell'
-              : 'Mother reported child sickness',
-          description: [
-            if (labels.isNotEmpty) 'Symptoms: ${labels.join(', ')}',
-            if (_notes.text.trim().isNotEmpty) _notes.text.trim(),
-          ].join('\n'),
+          title: incidentTitle,
+          description: incidentDescription,
           severity: triage.risk.riskLevel == 'high'
               ? 'high'
               : triage.risk.riskLevel == 'medium'
                   ? 'medium'
                   : 'low',
         );
+      } on OfflineQueuedException {
+        // Encounter may have queued; incident queued separately — fine.
       } catch (_) {}
 
       if (!mounted) return;
@@ -123,6 +177,51 @@ class _SicknessScreenState extends State<SicknessScreen> {
         'protocols': triage.risk.protocolSnippets,
         'encounterId': triage.encounterId,
         'referralId': triage.referralId,
+      });
+    } on OfflineQueuedException {
+      // Request failed mid-flight and was queued by ApiClient.
+      if (!mounted) return;
+      final symptoms = <String, dynamic>{
+        for (final item in _options) item.key: _selected.contains(item.key),
+        if (_who == 'me') 'isPregnant': _isPregnant,
+        if (_who == 'child') 'ageYears': double.tryParse(_childAge.text.trim()),
+        if (_notes.text.trim().isNotEmpty) 'otherSymptoms': [_notes.text.trim()],
+      };
+      final local = assessRiskLocally(symptoms);
+      final labels = _options
+          .where((item) => _selected.contains(item.key))
+          .map((item) => item.label)
+          .toList();
+      try {
+        await context.read<ApiClient>().createIncident(
+              category: 'sickness',
+              title: _who == 'me'
+                  ? 'Mother reported feeling unwell'
+                  : 'Mother reported child sickness',
+              description: [
+                if (labels.isNotEmpty) 'Symptoms: ${labels.join(', ')}',
+                if (_notes.text.trim().isNotEmpty) _notes.text.trim(),
+              ].join('\n'),
+              severity: local.riskLevel,
+            );
+      } catch (_) {}
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Saved on this phone. It will upload automatically when you have internet.',
+          ),
+        ),
+      );
+      context.push('/result', extra: {
+        'riskLevel': local.riskLevel,
+        'score': local.score,
+        'action': local.recommendedAction,
+        'rationale': local.rationale,
+        'protocols': local.protocolSnippets,
+        'encounterId': null,
+        'referralId': null,
+        'queuedOffline': true,
       });
     } on ApiException catch (err) {
       setState(() => _error = err.message);

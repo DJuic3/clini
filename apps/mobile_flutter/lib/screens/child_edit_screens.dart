@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../models/models.dart';
 import '../services/api_client.dart';
+import '../services/offline_controller.dart';
 import '../theme/app_theme.dart';
 
 String? _isoDate(String? raw) {
@@ -182,6 +183,10 @@ class _EditChildDetailsScreenState extends State<EditChildDetailsScreen> {
       await context.read<ApiClient>().updateMyChild(child.id, changes);
       if (!mounted) return;
       Navigator.of(context).pop(true);
+    } on OfflineQueuedException catch (err) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$err')));
+      Navigator.of(context).pop(true);
     } catch (err) {
       if (!mounted) return;
       setState(() {
@@ -319,6 +324,10 @@ class _EditGuardianScreenState extends State<EditGuardianScreen> {
       }
       if (!mounted) return;
       Navigator.of(context).pop(true);
+    } on OfflineQueuedException catch (err) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$err')));
+      Navigator.of(context).pop(true);
     } catch (err) {
       if (!mounted) return;
       setState(() {
@@ -440,6 +449,10 @@ class _AddGrowthScreenState extends State<AddGrowthScreen> {
         'muac_cm': ?muac,
       });
       if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } on OfflineQueuedException catch (err) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$err')));
       Navigator.of(context).pop(true);
     } catch (err) {
       if (!mounted) return;

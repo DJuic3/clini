@@ -19,6 +19,7 @@ class ResultScreen extends StatelessWidget {
         .toList();
     final encounterId = data['encounterId'];
     final referralId = data['referralId'];
+    final queuedOffline = data['queuedOffline'] == true;
 
     final bannerColor = switch (riskLevel) {
       'high' => const Color(0xFFFEE4E2),
@@ -31,6 +32,34 @@ class ResultScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          if (queuedOffline) ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF7ED),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFFDBA74)),
+              ),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.cloud_upload_outlined, color: Color(0xFFB45309)),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Saved on this phone while offline. It will upload automatically when you have internet (or next time you open the app online).',
+                      style: TextStyle(
+                        color: Color(0xFF9A3412),
+                        fontWeight: FontWeight.w600,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(

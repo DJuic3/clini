@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../config/app_config.dart';
 import '../services/auth_controller.dart';
+import '../services/offline_controller.dart';
 import '../theme/app_theme.dart';
 
 /// Lets the user pick Local / Cloud / Auto. Each server keeps its own session.
@@ -48,6 +49,9 @@ class ServerPicker extends StatelessWidget {
                   : (_) async {
                       if (isSelected) return;
                       final ok = await auth.switchServer(option.id);
+                      if (context.mounted) {
+                        context.read<OfflineController>().onServerChanged();
+                      }
                       if (onChanged != null) {
                         await onChanged!(option.id);
                       }
