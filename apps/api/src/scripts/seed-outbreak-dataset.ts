@@ -1,21 +1,28 @@
 /**
  * Outbreak warning demo data set.
  *
- * Creates its own clinics, wards and demo children if they are missing, then adds
- * sick-child assessments dated relative to today so /outbreaks shows Urgent,
- * Rising and Keep watching warnings, plus one place at the usual level.
+ * Creates clinics, wards, children, ward mothers (with maternal encounters),
+ * guardian links, and sick-child assessments so /outbreaks and mother mobile
+ * login both have non-empty data.
  *
  * Usage:
  *   npm run db:seed:outbreak-dataset
  *
  * Safe to re-run. Rerun it to move the cases forward to the current date.
  */
+import bcrypt from 'bcryptjs';
 import type { ResultSetHeader } from 'mysql2';
+import type { SymptomPayload } from '@clini_voice_ai/shared';
 import { pool, query } from '../config/db';
+import { createEncounter } from '../services/encounterService';
 import { scoreOutbreak } from '../services/outbreakService';
+import { createUser, findUserByPhoneOrEmail } from '../services/userService';
 
 const TAG = '[outbreak-dataset]';
 const CHILDREN_PER_WARD = 8;
+const DEMO_PASSWORD = 'Password123!';
+const DEMO_PIN = '1234';
+const MAIN_DEMO_MOTHER_EMAIL = 'mother@clinivoice.local';
 
 type Severity = 'low' | 'medium' | 'high' | 'critical';
 
@@ -330,6 +337,251 @@ async function ensureCholera() {
   );
 }
 
+const motherFirstNames = [
+  'Chipo',
+  'Rudo',
+  'Nyasha',
+  'Tariro',
+  'Vimbai',
+  'Ruvimbo',
+];
+
+/** One mother account per outbreak ward. */
+async function ensureWardMothers(
+  wardIds: Map<string, { id: number; facilityId: number }>,
+) {
+  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
+  const pinHash = await bcrypt.hash(DEMO_PIN, 10);
+  const byWard = new Map<
+    string,
+    { userId: number; email: string; fullName: string; phone: string }
+  >();
+
+  for (const [index, ward] of wards.entries()) {
+    const place = wardIds.get(ward.code);
+    if (!place) continue;
+
+    const slug = ward.code.toLowerCase();
+    const email = `mother.${slug}@clinivoice.local`;
+    const phone = `+26377210${String(100 + index).padStart(3, '0')}`;
+    const fullName = `${motherFirstNames[index % motherFirstNames.length]} ${
+      surnames[index % surnames.length]
+    }`;
+
+    let user = await findUserByPhoneOrEmail(email);
+    if (!user) {
+      user = await createUser({
+        fullName,
+        email,
+        phone,
+        passwordHash,
+        pinHash,
+        facilityId: place.facilityId,
+        wardId: place.id,
+        roleCode: 'mother',
+        languagePref: 'en',
+      });
+      console.log(`Created mother ${email}`);
+    } else {
+      await pool.query(
+        `UPDATE users SET full_name = ?, phone = ?, facility_id = ?, ward_id = ?, is_active = 1
+         WHERE id = ?`,
+        [fullName, phone, place.facilityId, place.id, user.id],
+      );
+    }
+
+    byWard.set(ward.code, {
+      userId: Number(user!.id),
+      email,
+      fullName,
+      phone,
+    });
+  }
+
+  return byWard;
+}
+
+async function linkChildrenToMother(
+  childIds: number[],
+  mother: { userId: number; fullName: string; phone: string },
+  adminId: number,
+) {
+  if (childIds.length === 0) return;
+
+  // patient_user_id is UNIQUE — only the first child gets it as the "profile" link.
+  await pool.query(
+    `UPDATE child_profiles SET patient_user_id = NULL
+     WHERE patient_user_id = ? AND id <> ?`,
+    [mother.userId, childIds[0]],
+  );
+  await pool.query(
+    `UPDATE child_profiles SET patient_user_id = ? WHERE id = ?`,
+    [mother.userId, childIds[0]],
+  );
+
+  let guardianRows = await query<Array<{ id: number }>>(
+    `SELECT id FROM child_guardians WHERE linked_user_id = :userId LIMIT 1`,
+    { userId: mother.userId },
+  );
+  let guardianId = guardianRows[0]?.id;
+  if (!guardianId) {
+    const [result] = await pool.query<ResultSetHeader>(
+      `INSERT INTO child_guardians (
+         linked_user_id, full_name, identity_type, phone, preferred_language, created_by_user_id
+       ) VALUES (?, ?, 'none', ?, 'en', ?)`,
+      [mother.userId, mother.fullName, mother.phone, adminId],
+    );
+    guardianId = result.insertId;
+  } else {
+    await pool.query(
+      `UPDATE child_guardians SET full_name = ?, phone = ? WHERE id = ?`,
+      [mother.fullName, mother.phone, guardianId],
+    );
+  }
+
+  for (const childId of childIds) {
+    await pool.query(
+      `INSERT IGNORE INTO child_guardian_links (
+         child_id, guardian_id, relationship, is_primary, lives_with_child,
+         has_medical_decision_authority, notes, created_by_user_id
+       ) VALUES (?, ?, 'mother', 1, 1, 1, ?, ?)`,
+      [childId, guardianId, `${TAG} ward mother link`, adminId],
+    );
+  }
+}
+
+const maternalScenarios: Array<{
+  key: string;
+  daysAgo: number;
+  symptoms: SymptomPayload;
+  notes: string;
+}> = [
+  {
+    key: 'high-preeclampsia',
+    daysAgo: 2,
+    symptoms: {
+      ageYears: 28,
+      isPregnant: true,
+      gestationalWeeks: 34,
+      severeHeadache: true,
+      blurredVision: true,
+      otherSymptoms: ['swelling of hands and feet'],
+    },
+    notes: `${TAG} maternal high-risk: severe headache and blurred vision at 34 weeks.`,
+  },
+  {
+    key: 'medium-fever',
+    daysAgo: 8,
+    symptoms: {
+      ageYears: 28,
+      isPregnant: true,
+      gestationalWeeks: 30,
+      fever: true,
+      otherSymptoms: ['lower back pain', 'needs clinic review'],
+    },
+    notes: `${TAG} maternal medium-risk: fever in pregnancy.`,
+  },
+  {
+    key: 'low-routine',
+    daysAgo: 18,
+    symptoms: {
+      ageYears: 28,
+      isPregnant: true,
+      gestationalWeeks: 22,
+      otherSymptoms: ['mild nausea', 'routine antenatal check-in'],
+    },
+    notes: `${TAG} maternal low-risk: routine antenatal check-in.`,
+  },
+];
+
+async function seedMaternalEncounters(
+  mothers: Map<
+    string,
+    { userId: number; email: string; fullName: string; phone: string }
+  >,
+  wardIds: Map<string, { id: number; facilityId: number }>,
+  adminId: number,
+) {
+  const oldEncounterIds = await query<Array<{ id: number }>>(
+    `SELECT id FROM encounters WHERE notes LIKE :tag`,
+    { tag: `%${TAG} maternal%` },
+  );
+  if (oldEncounterIds.length > 0) {
+    const ids = oldEncounterIds.map((row) => Number(row.id));
+    const placeholders = ids.map(() => '?').join(',');
+    await pool.query(
+      `DELETE FROM risk_scores WHERE encounter_id IN (${placeholders})`,
+      ids,
+    );
+    await pool.query(
+      `DELETE FROM referrals WHERE encounter_id IN (${placeholders})`,
+      ids,
+    );
+    await pool.query(
+      `DELETE FROM encounters WHERE id IN (${placeholders})`,
+      ids,
+    );
+  }
+  const removed = { affectedRows: oldEncounterIds.length };
+
+  let inserted = 0;
+  for (const ward of wards) {
+    const mother = mothers.get(ward.code);
+    const place = wardIds.get(ward.code);
+    if (!mother || !place) continue;
+
+    for (const scenario of maternalScenarios) {
+      const result = await createEncounter({
+        patientUserId: mother.userId,
+        createdBy: adminId,
+        facilityId: place.facilityId,
+        encounterType: 'maternal',
+        inputMode: 'form',
+        symptoms: scenario.symptoms,
+        notes: `${scenario.notes} (${ward.code} / ${scenario.key})`,
+      });
+      const when = caseDate(scenario.daysAgo, inserted);
+      await pool.query(
+        `UPDATE encounters SET started_at = ?, completed_at = ? WHERE id = ?`,
+        [mysqlDateTime(when), mysqlDateTime(when), result.encounterId],
+      );
+      inserted += 1;
+    }
+  }
+
+  return { removed: removed.affectedRows, inserted };
+}
+
+/** Ensure the usual mobile demo mother sees Linked children. */
+async function linkMainDemoMother(
+  childrenByWard: Map<string, number[]>,
+  adminId: number,
+) {
+  const demo = await findUserByPhoneOrEmail(MAIN_DEMO_MOTHER_EMAIL);
+  if (!demo) {
+    console.warn(`Skipped linking ${MAIN_DEMO_MOTHER_EMAIL}: user not found`);
+    return { email: MAIN_DEMO_MOTHER_EMAIL, childCount: 0 };
+  }
+
+  const sengaKids = childrenByWard.get('SENGA-N') || [];
+  const kids = sengaKids.slice(0, 2);
+  if (kids.length === 0) {
+    return { email: MAIN_DEMO_MOTHER_EMAIL, childCount: 0 };
+  }
+
+  await linkChildrenToMother(
+    kids,
+    {
+      userId: Number(demo.id),
+      fullName: demo.full_name || 'Chipo Moyo',
+      phone: demo.phone || '+263770000002',
+    },
+    adminId,
+  );
+
+  return { email: MAIN_DEMO_MOTHER_EMAIL, childCount: kids.length };
+}
+
 async function main() {
   const adminRows = await query<Array<{ id: number }>>(
     `SELECT id FROM users
@@ -345,6 +597,17 @@ async function main() {
   const facilityIds = await ensureFacilities();
   const wardIds = await ensureWards(facilityIds);
   const childrenByWard = await ensureChildren(wardIds, adminId);
+  const mothersByWard = await ensureWardMothers(wardIds);
+
+  for (const ward of wards) {
+    const mother = mothersByWard.get(ward.code);
+    const kids = childrenByWard.get(ward.code) || [];
+    if (!mother || kids.length === 0) continue;
+    await linkChildrenToMother(kids, mother, adminId);
+  }
+
+  const demoLink = await linkMainDemoMother(childrenByWard, adminId);
+  const maternal = await seedMaternalEncounters(mothersByWard, wardIds, adminId);
 
   const diseases = await query<Array<{ id: number; code: string }>>(
     `SELECT id, code FROM childhood_diseases WHERE is_active = 1`,
@@ -403,8 +666,23 @@ async function main() {
     normal: 'Usual level',
   };
 
-  console.log(`Removed earlier rows from this data set: ${removed.affectedRows}`);
+  console.log(`Removed earlier sick-child rows: ${removed.affectedRows}`);
   console.log(`Inserted sick-child assessments: ${inserted}`);
+  console.log(
+    `Maternal encounters: removed ${maternal.removed}, inserted ${maternal.inserted}`,
+  );
+  console.log('\nWard mothers (PIN 1234 / Password123!):');
+  for (const ward of wards) {
+    const mother = mothersByWard.get(ward.code);
+    const kids = childrenByWard.get(ward.code) || [];
+    if (!mother) continue;
+    console.log(
+      `  ${mother.email.padEnd(36)} ${kids.length} children · ${ward.name}`,
+    );
+  }
+  console.log(
+    `\nMain demo mother ${demoLink.email}: ${demoLink.childCount} linked children`,
+  );
   console.log('\nExpected on /outbreaks (3d / 7d / baselineWk / ratio):');
   for (const cluster of clusters) {
     const ward = wards.find((w) => w.code === cluster.wardCode);
