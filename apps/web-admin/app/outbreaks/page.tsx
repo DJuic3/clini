@@ -353,7 +353,7 @@ export default function OutbreaksPage() {
             className={`tab-button ${tab === 'charts' ? 'active' : ''}`}
             onClick={() => setTab('charts')}
           >
-            Charts
+            Charts · heatmap · relation
           </button>
         </div>
       </div>

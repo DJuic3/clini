@@ -43,6 +43,29 @@ export interface OutbreakSummary {
     casesByDisease: Array<{ label: string; total: number }>;
     casesByDay: Array<{ label: string; total: number }>;
     alertLevels: Array<{ label: string; total: number }>;
+    heatmap?: {
+      places: string[];
+      diseases: string[];
+      cells: Array<{
+        place: string;
+        disease: string;
+        cases: number;
+        level: OutbreakLevel;
+      }>;
+    };
+    correlation?: {
+      diseases: string[];
+      matrix: Array<{
+        diseaseA: string;
+        diseaseB: string;
+        coefficient: number | null;
+      }>;
+      topPairs: Array<{
+        diseaseA: string;
+        diseaseB: string;
+        coefficient: number;
+      }>;
+    };
   };
 }
 

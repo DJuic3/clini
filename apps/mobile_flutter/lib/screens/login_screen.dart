@@ -5,7 +5,6 @@ import '../config/app_config.dart';
 import '../services/auth_controller.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_logo.dart';
-import '../widgets/server_picker.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -165,8 +164,6 @@ class _LoginScreenState extends State<LoginScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const ServerPicker(compact: true),
-                        const SizedBox(height: 18),
                         Row(
                           children: [
                             const BrandLogo(

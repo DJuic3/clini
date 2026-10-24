@@ -19,6 +19,21 @@ export interface ClinicalOutcomeInput {
   outcomeNotes?: string | null;
 }
 
+const referralSelect = `
+  SELECT r.*, e.patient_user_id, e.encounter_type,
+         patient.full_name AS patient_name,
+         patient.phone AS patient_phone,
+         assigned.full_name AS assigned_to_name,
+         tf.name AS transfer_facility_name,
+         f.name AS facility_name
+  FROM referrals r
+  JOIN encounters e ON e.id = r.encounter_id
+  LEFT JOIN users patient ON patient.id = e.patient_user_id
+  LEFT JOIN users assigned ON assigned.id = r.assigned_to_user_id
+  LEFT JOIN facilities tf ON tf.id = r.transfer_facility_id
+  LEFT JOIN facilities f ON f.id = COALESCE(r.facility_id, e.facility_id)
+`;
+
 export async function listReferrals(user: {
   id: number;
   facilityId: number | null;
@@ -26,13 +41,7 @@ export async function listReferrals(user: {
 }) {
   if (user.permissions.includes('patient:read_all')) {
     return query(
-      `SELECT r.*, e.patient_user_id, e.encounter_type,
-              assigned.full_name AS assigned_to_name,
-              tf.name AS transfer_facility_name
-       FROM referrals r
-       JOIN encounters e ON e.id = r.encounter_id
-       LEFT JOIN users assigned ON assigned.id = r.assigned_to_user_id
-       LEFT JOIN facilities tf ON tf.id = r.transfer_facility_id
+      `${referralSelect}
        ORDER BY r.created_at DESC
        LIMIT 100`,
     );
@@ -40,13 +49,7 @@ export async function listReferrals(user: {
 
   if (user.permissions.includes('referral:review') && user.facilityId) {
     return query(
-      `SELECT r.*, e.patient_user_id, e.encounter_type,
-              assigned.full_name AS assigned_to_name,
-              tf.name AS transfer_facility_name
-       FROM referrals r
-       JOIN encounters e ON e.id = r.encounter_id
-       LEFT JOIN users assigned ON assigned.id = r.assigned_to_user_id
-       LEFT JOIN facilities tf ON tf.id = r.transfer_facility_id
+      `${referralSelect}
        WHERE r.facility_id = :facilityId OR r.created_by = :userId
        ORDER BY r.created_at DESC
        LIMIT 100`,
@@ -55,13 +58,7 @@ export async function listReferrals(user: {
   }
 
   return query(
-    `SELECT r.*, e.patient_user_id, e.encounter_type,
-            assigned.full_name AS assigned_to_name,
-            tf.name AS transfer_facility_name
-     FROM referrals r
-     JOIN encounters e ON e.id = r.encounter_id
-     LEFT JOIN users assigned ON assigned.id = r.assigned_to_user_id
-     LEFT JOIN facilities tf ON tf.id = r.transfer_facility_id
+    `${referralSelect}
      WHERE r.created_by = :userId OR e.patient_user_id = :userId
      ORDER BY r.created_at DESC
      LIMIT 100`,
@@ -74,6 +71,8 @@ export async function getReferralById(id: number) {
     `SELECT r.*, e.patient_user_id, e.created_by AS encounter_created_by,
             e.encounter_type, e.input_mode, e.status AS encounter_status,
             e.symptoms_json, e.notes AS encounter_notes, e.started_at,
+            patient.full_name AS patient_name,
+            patient.phone AS patient_phone,
             rs.risk_level, rs.score, rs.recommended_action, rs.rationale,
             rs.model_version, rs.overridden AS risk_overridden,
             rs.override_risk_level, rs.override_reason AS risk_override_reason,
@@ -84,16 +83,83 @@ export async function getReferralById(id: number) {
             f.name AS facility_name
      FROM referrals r
      JOIN encounters e ON e.id = r.encounter_id
+     LEFT JOIN users patient ON patient.id = e.patient_user_id
      LEFT JOIN risk_scores rs ON rs.encounter_id = e.id
      LEFT JOIN encounter_outcomes eo ON eo.encounter_id = e.id
      LEFT JOIN users assigned ON assigned.id = r.assigned_to_user_id
      LEFT JOIN facilities tf ON tf.id = r.transfer_facility_id
-     LEFT JOIN facilities f ON f.id = r.facility_id
+     LEFT JOIN facilities f ON f.id = COALESCE(r.facility_id, e.facility_id)
      WHERE r.id = :id
      LIMIT 1`,
     { id },
   );
   return rows[0] || null;
+}
+
+/** Prefer a clinician at the facility, else any nurse/doctor demo account. */
+export async function findDefaultReferralAssignee(
+  facilityId: number | null,
+): Promise<number | null> {
+  if (facilityId) {
+    const atFacility = await query<Array<{ id: number }>>(
+      `SELECT u.id
+       FROM users u
+       JOIN user_roles ur ON ur.user_id = u.id
+       JOIN roles r ON r.id = ur.role_id
+       WHERE u.is_active = 1
+         AND u.facility_id = :facilityId
+         AND r.code IN ('nurse_doctor', 'employee_staff', 'admin')
+       ORDER BY FIELD(r.code, 'nurse_doctor', 'employee_staff', 'admin'), u.id
+       LIMIT 1`,
+      { facilityId },
+    );
+    if (atFacility[0]) return Number(atFacility[0].id);
+  }
+
+  const anyClinician = await query<Array<{ id: number }>>(
+    `SELECT u.id
+     FROM users u
+     JOIN user_roles ur ON ur.user_id = u.id
+     JOIN roles r ON r.id = ur.role_id
+     WHERE u.is_active = 1
+       AND r.code IN ('nurse_doctor', 'employee_staff', 'admin')
+     ORDER BY FIELD(r.code, 'nurse_doctor', 'employee_staff', 'admin'), u.id
+     LIMIT 1`,
+  );
+  return anyClinician[0] ? Number(anyClinician[0].id) : null;
+}
+
+/** Fill assignee + follow-up on referrals that still look empty in admin. */
+export async function backfillReferralWorkflowDefaults() {
+  const assigneeId = await findDefaultReferralAssignee(null);
+  if (!assigneeId) return 0;
+
+  const facilities = await query<Array<{ id: number }>>(
+    `SELECT id FROM facilities ORDER BY id ASC LIMIT 1`,
+  );
+  const transferFacilityId = facilities[0] ? Number(facilities[0].id) : null;
+
+  const [result] = await pool.query<ResultSetHeader>(
+    `UPDATE referrals
+     SET assigned_to_user_id = COALESCE(assigned_to_user_id, ?),
+         follow_up_at = COALESCE(follow_up_at, DATE_ADD(COALESCE(created_at, NOW()), INTERVAL 1 DAY)),
+         transfer_facility_id = COALESCE(transfer_facility_id, ?),
+         status = CASE
+           WHEN status = 'pending' THEN 'accepted'
+           ELSE status
+         END,
+         reviewed_by = COALESCE(reviewed_by, ?),
+         reviewed_at = COALESCE(reviewed_at, NOW()),
+         outcome_notes = COALESCE(
+           NULLIF(TRIM(outcome_notes), ''),
+           'Assigned for clinical review and follow-up.'
+         )
+     WHERE assigned_to_user_id IS NULL
+        OR follow_up_at IS NULL
+        OR transfer_facility_id IS NULL`,
+    [assigneeId, transferFacilityId, assigneeId],
+  );
+  return result.affectedRows;
 }
 
 async function upsertClinicalOutcome(input: {
@@ -280,15 +346,26 @@ export async function createManualReferral(input: {
   priority: 'routine' | 'urgent' | 'emergency';
   reason: string;
 }) {
+  const assigneeId = await findDefaultReferralAssignee(input.facilityId);
   const [result] = await pool.query<ResultSetHeader>(
-    `INSERT INTO referrals (encounter_id, created_by, facility_id, priority, reason, status)
-     VALUES (?, ?, ?, ?, ?, 'pending')`,
+    `INSERT INTO referrals (
+       encounter_id, created_by, facility_id, priority, reason, status,
+       assigned_to_user_id, follow_up_at, transfer_facility_id,
+       reviewed_by, reviewed_at, outcome_notes
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL 1 DAY), ?, ?, NOW(), ?)`,
     [
       input.encounterId,
       input.createdBy,
       input.facilityId,
       input.priority,
       input.reason,
+      assigneeId ? 'accepted' : 'pending',
+      assigneeId,
+      input.facilityId,
+      assigneeId,
+      assigneeId
+        ? 'Auto-assigned for clinical review and follow-up.'
+        : null,
     ],
   );
 

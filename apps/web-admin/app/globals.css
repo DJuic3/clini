@@ -1674,6 +1674,101 @@ textarea {
   margin: 0;
 }
 
+.outbreak-matrix-wrap {
+  overflow-x: auto;
+  width: 100%;
+}
+
+.outbreak-matrix {
+  border-collapse: separate;
+  border-spacing: 3px;
+  font-size: 0.75rem;
+  min-width: 100%;
+  table-layout: fixed;
+}
+
+.outbreak-matrix th,
+.outbreak-matrix td {
+  border-radius: 8px;
+  padding: 8px 6px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.outbreak-matrix thead th {
+  background: #eef5f1;
+  color: #345041;
+  font-weight: 700;
+  max-width: 88px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outbreak-matrix thead th span {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.outbreak-matrix tbody th {
+  background: #f7faf8;
+  color: #1f3b2e;
+  font-weight: 650;
+  max-width: 140px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outbreak-matrix td {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  min-width: 52px;
+}
+
+.outbreak-matrix-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.outbreak-matrix-legend span {
+  align-items: center;
+  color: #52665b;
+  display: inline-flex;
+  font-size: 0.75rem;
+  gap: 6px;
+}
+
+.outbreak-matrix-legend i {
+  border-radius: 4px;
+  display: inline-block;
+  height: 12px;
+  width: 12px;
+}
+
+.outbreak-corr-pairs {
+  background: #f7faf8;
+  border-radius: 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
+}
+
+.outbreak-corr-pairs ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.outbreak-corr-pairs li {
+  color: #345041;
+  font-size: 0.8rem;
+  margin-bottom: 4px;
+}
+
 .gantt {
   display: grid;
   gap: 10px;

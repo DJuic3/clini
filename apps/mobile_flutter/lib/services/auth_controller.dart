@@ -108,7 +108,6 @@ class AuthController extends ChangeNotifier {
 
   /// Switch API server. Restores that server's saved session if present.
   Future<bool> switchServer(String serverId) async {
-    if (AppConfig.apiBaseUrlOverride.isNotEmpty) return false;
     if (serverId == AppConfig.selectedServerId && !switchingServer) {
       return isAuthenticated;
     }

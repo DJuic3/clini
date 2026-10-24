@@ -520,6 +520,82 @@ export async function getOutbreakSummary(scope: OutbreakScope) {
     byDay.set(point.day, (byDay.get(point.day) || 0) + point.cases);
   }
 
+  const placeLabel = (signal: {
+    facilityName: string | null;
+    wardName: string | null;
+  }) =>
+    [signal.facilityName, signal.wardName].filter(Boolean).join(' · ') ||
+    'Unknown place';
+
+  const placeTotals = new Map<string, number>();
+  for (const signal of signals) {
+    const place = placeLabel(signal);
+    placeTotals.set(place, (placeTotals.get(place) || 0) + signal.recentCases7d);
+  }
+  const heatmapPlaces = Array.from(placeTotals.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10)
+    .map(([label]) => label);
+  const heatmapDiseases = Array.from(byDisease.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10)
+    .map(([label]) => label);
+  const heatmapCells = heatmapPlaces.flatMap((place) =>
+    heatmapDiseases.map((disease) => {
+      const match = signals.find(
+        (signal) =>
+          placeLabel(signal) === place && signal.diseaseName === disease,
+      );
+      return {
+        place,
+        disease,
+        cases: match?.recentCases7d ?? 0,
+        level: match?.level ?? 'normal',
+      };
+    }),
+  );
+
+  // Daily case vectors per disease → Pearson correlation (core relation).
+  const daysSorted = Array.from(byDay.keys()).sort();
+  const diseaseDaily = new Map<string, number[]>();
+  for (const disease of heatmapDiseases) {
+    diseaseDaily.set(
+      disease,
+      daysSorted.map((day) =>
+        series
+          .filter((point) => point.day === day && point.diseaseName === disease)
+          .reduce((sum, point) => sum + point.cases, 0),
+      ),
+    );
+  }
+  const correlationPairs: Array<{
+    diseaseA: string;
+    diseaseB: string;
+    coefficient: number;
+  }> = [];
+  const correlationMatrix: Array<{
+    diseaseA: string;
+    diseaseB: string;
+    coefficient: number | null;
+  }> = [];
+  for (let i = 0; i < heatmapDiseases.length; i += 1) {
+    for (let j = 0; j < heatmapDiseases.length; j += 1) {
+      const diseaseA = heatmapDiseases[i];
+      const diseaseB = heatmapDiseases[j];
+      const coefficient = pearsonCorrelation(
+        diseaseDaily.get(diseaseA) || [],
+        diseaseDaily.get(diseaseB) || [],
+      );
+      correlationMatrix.push({ diseaseA, diseaseB, coefficient });
+      if (i < j && coefficient != null) {
+        correlationPairs.push({ diseaseA, diseaseB, coefficient });
+      }
+    }
+  }
+  correlationPairs.sort(
+    (a, b) => Math.abs(b.coefficient) - Math.abs(a.coefficient),
+  );
+
   const alerts = signals.filter((s) => s.level !== 'normal');
   const scopeLevel = scope.isAdmin
     ? 'system'
@@ -605,7 +681,42 @@ export async function getOutbreakSummary(scope: OutbreakScope) {
         { label: 'Watch', total: signals.filter((s) => s.level === 'watch').length },
         { label: 'Normal', total: signals.filter((s) => s.level === 'normal').length },
       ],
+      heatmap: {
+        places: heatmapPlaces,
+        diseases: heatmapDiseases,
+        cells: heatmapCells,
+      },
+      correlation: {
+        diseases: heatmapDiseases,
+        matrix: correlationMatrix,
+        topPairs: correlationPairs.slice(0, 8),
+      },
     },
     series,
   };
+}
+
+function pearsonCorrelation(a: number[], b: number[]): number | null {
+  const n = Math.min(a.length, b.length);
+  if (n < 3) return null;
+  let sumA = 0;
+  let sumB = 0;
+  for (let i = 0; i < n; i += 1) {
+    sumA += a[i];
+    sumB += b[i];
+  }
+  const meanA = sumA / n;
+  const meanB = sumB / n;
+  let num = 0;
+  let denA = 0;
+  let denB = 0;
+  for (let i = 0; i < n; i += 1) {
+    const da = a[i] - meanA;
+    const db = b[i] - meanB;
+    num += da * db;
+    denA += da * da;
+    denB += db * db;
+  }
+  if (denA === 0 || denB === 0) return null;
+  return Number((num / Math.sqrt(denA * denB)).toFixed(2));
 }

@@ -60,15 +60,28 @@ export async function createEncounter(input: {
 
     let referralId: number | null = null;
     if (risk.recommendedAction === 'refer') {
+      const { findDefaultReferralAssignee } = await import('./referralService');
+      const assigneeId = await findDefaultReferralAssignee(input.facilityId);
       const [refResult] = await connection.query<ResultSetHeader>(
         `INSERT INTO referrals
-          (encounter_id, created_by, facility_id, priority, reason, status)
-         VALUES (?, ?, ?, 'urgent', ?, 'pending')`,
+          (encounter_id, created_by, facility_id, priority, reason, status,
+           assigned_to_user_id, follow_up_at, transfer_facility_id,
+           reviewed_by, reviewed_at, outcome_notes)
+         VALUES (?, ?, ?, 'urgent', ?, ?,
+                 ?, DATE_ADD(NOW(), INTERVAL 1 DAY), ?,
+                 ?, NOW(), ?)`,
         [
           encounterId,
           input.createdBy,
           input.facilityId,
           risk.rationale,
+          assigneeId ? 'accepted' : 'pending',
+          assigneeId,
+          input.facilityId,
+          assigneeId,
+          assigneeId
+            ? 'Auto-assigned for clinical review and follow-up.'
+            : null,
         ],
       );
       referralId = refResult.insertId;

@@ -30,7 +30,12 @@ Future<void> main() async {
     debugPrint('Workmanager unavailable: $error');
     debugPrintStack(stackTrace: stack);
   }
-  await LocalNotificationService.instance.init();
+  try {
+    await LocalNotificationService.instance.init();
+  } catch (error, stack) {
+    debugPrint('Local notifications unavailable: $error');
+    debugPrintStack(stackTrace: stack);
+  }
 
   final session = SessionStore();
   final api = ApiClient(session);

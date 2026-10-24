@@ -12,6 +12,8 @@ interface ReferralRow {
   reason: string;
   status: string;
   patient_user_id: number;
+  patient_name: string | null;
+  facility_name: string | null;
   encounter_type: string;
   created_at: string;
   assigned_to_user_id: number | null;
@@ -21,6 +23,12 @@ interface ReferralRow {
   follow_up_at: string | null;
   escalated_at: string | null;
   escalation_reason: string | null;
+  outcome_notes: string | null;
+}
+
+function patientDisplayName(referral: ReferralRow) {
+  const name = referral.patient_name?.trim();
+  return name && name.length > 0 ? name : 'Unknown patient';
 }
 
 export default function ReferralsPage() {
@@ -65,7 +73,8 @@ export default function ReferralsPage() {
         normalizedSearch.length === 0 ||
         String(referral.id).includes(normalizedSearch) ||
         String(referral.encounter_id).includes(normalizedSearch) ||
-        String(referral.patient_user_id).includes(normalizedSearch) ||
+        patientDisplayName(referral).toLowerCase().includes(normalizedSearch) ||
+        (referral.facility_name || '').toLowerCase().includes(normalizedSearch) ||
         referral.reason.toLowerCase().includes(normalizedSearch);
       const matchesPriority =
         priorityFilter === 'all' || referral.priority === priorityFilter;
@@ -298,8 +307,12 @@ export default function ReferralsPage() {
                       <Link href={`/referrals/${referral.id}`}>#{referral.id}</Link>
                     </td>
                     <td>
-                      User {referral.patient_user_id}
-                      <div className="muted">{referral.encounter_type}</div>
+                      <strong>{patientDisplayName(referral)}</strong>
+                      <div className="muted">
+                        {[referral.encounter_type, referral.facility_name]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </div>
                     </td>
                     <td>
                       <span className="badge high">{referral.priority}</span>
@@ -310,8 +323,14 @@ export default function ReferralsPage() {
                       <div className="muted">
                         {referral.transfer_facility_name
                           ? `Transfer: ${referral.transfer_facility_name}`
-                          : referral.follow_up_at
-                            ? `Follow-up: ${new Date(referral.follow_up_at).toLocaleString()}`
+                          : null}
+                        {referral.transfer_facility_name && referral.follow_up_at
+                          ? ' · '
+                          : null}
+                        {referral.follow_up_at
+                          ? `Follow-up: ${new Date(referral.follow_up_at).toLocaleString()}`
+                          : referral.transfer_facility_name
+                            ? null
                             : 'No follow-up set'}
                       </div>
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>

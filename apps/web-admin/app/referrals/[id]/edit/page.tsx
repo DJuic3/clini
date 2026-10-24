@@ -19,6 +19,7 @@ interface ReferralDetail {
   id: number;
   encounter_id: number;
   patient_user_id: number;
+  patient_name: string | null;
   priority: ReferralPriority;
   reason: string;
   status: ReferralStatus;
@@ -142,7 +143,7 @@ export default function EditReferralPage() {
         <div className="grid grid-4">
           <div className="stat">
             <h3>Patient</h3>
-            <p>User {referral.patient_user_id}</p>
+            <p>{referral?.patient_name?.trim() || 'Unknown patient'}</p>
           </div>
           <div className="stat">
             <h3>Encounter</h3>

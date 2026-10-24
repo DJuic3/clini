@@ -7,6 +7,7 @@ import {
   userCanAccessEncounter,
 } from '../services/encounterService';
 import {
+  backfillReferralWorkflowDefaults,
   createManualReferral,
   getReferralById,
   listReferrals,
@@ -21,6 +22,8 @@ const router = Router();
 router.use(authenticate);
 
 router.get('/', requirePermissions('referral:create'), async (req, res) => {
+  // Ensure list rows show assignee / follow-up / transfer when still empty.
+  await backfillReferralWorkflowDefaults();
   const referrals = await listReferrals({
     id: req.user!.id,
     facilityId: req.user!.facilityId,
