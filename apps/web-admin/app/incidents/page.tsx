@@ -187,12 +187,7 @@ export default function IncidentsPage() {
                         {incident.severity}
                       </span>
                     </td>
-                    <td>
-                      {incident.mother_name ||
-                        (incident.mother_user_id
-                          ? `User ${incident.mother_user_id}`
-                          : '—')}
-                    </td>
+                    <td>{incident.mother_name?.trim() || '—'}</td>
                     <td>{titleizeIncident(incident.status)}</td>
                     <td>
                       {incident.ambulance_requested_at
