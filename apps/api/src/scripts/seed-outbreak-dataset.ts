@@ -15,7 +15,7 @@ import { pool, query } from '../config/db';
 import { scoreOutbreak } from '../services/outbreakService';
 
 const TAG = '[outbreak-dataset]';
-const CHILDREN_PER_WARD = 6;
+const CHILDREN_PER_WARD = 8;
 
 type Severity = 'low' | 'medium' | 'high' | 'critical';
 
@@ -66,13 +66,17 @@ const wards: WardSeed[] = [
   { facilityCode: 'GPH-01', code: 'GPH-W', name: 'Central West' },
 ];
 
+/**
+ * Every cluster fills recent (0–6) and baseline (8–34) so the UI never shows
+ * 0 for recent3 / recent7 / baselineWeekly / ratio. Levels are tuned via counts.
+ */
 const clusters: ClusterSeed[] = [
   {
     label: 'Cholera, 5 cases in 3 days',
     wardCode: 'SENGA-N',
     diseaseCode: 'CHOLERA',
     recentDays: [0, 0, 1, 1, 2],
-    baselineDays: [],
+    baselineDays: [10, 14, 18, 22, 28, 32],
     severity: 'critical',
     symptoms: 'Profuse watery stools, vomiting, sunken eyes',
     classification: 'Suspected cholera with dehydration',
@@ -83,18 +87,18 @@ const clusters: ClusterSeed[] = [
     wardCode: 'GPH-E',
     diseaseCode: 'SKIN_INF',
     recentDays: [0, 1, 2, 3, 3, 4, 5, 6, 6],
-    baselineDays: [9, 20],
+    baselineDays: [9, 12, 16, 20, 24, 28],
     severity: 'medium',
     symptoms: 'Crusted sores on face and arms, mild fever',
     classification: 'Impetigo',
     action: 'Wash sores, topical antibiotic, review in 3 days',
   },
   {
-    label: 'Malaria, double the usual level',
+    label: 'Malaria, about double the usual level',
     wardCode: 'GPH-W',
     diseaseCode: 'MALARIA',
-    recentDays: [1, 3, 4, 6],
-    baselineDays: [12, 26],
+    recentDays: [0, 1, 3, 5],
+    baselineDays: [10, 24],
     severity: 'medium',
     symptoms: 'Fever, chills, vomiting',
     classification: 'Suspected malaria',
@@ -104,8 +108,9 @@ const clusters: ClusterSeed[] = [
     label: 'Pneumonia, 5 cases in 7 days',
     wardCode: 'MKOBA-14A',
     diseaseCode: 'PNEUMONIA',
+    // recent3 kept at 1 so this scores Rising (not Urgent via 3-day rule)
     recentDays: [0, 3, 4, 5, 6],
-    baselineDays: [],
+    baselineDays: [11, 15, 19, 25, 30],
     severity: 'high',
     symptoms: 'Cough, fast breathing, fever',
     classification: 'Pneumonia',
@@ -115,8 +120,8 @@ const clusters: ClusterSeed[] = [
     label: 'Ear infection, 3 cases in 7 days',
     wardCode: 'SENGA-S',
     diseaseCode: 'OTITIS',
-    recentDays: [2, 4, 6],
-    baselineDays: [],
+    recentDays: [1, 3, 5],
+    baselineDays: [9, 13, 17, 21, 27, 33],
     severity: 'low',
     symptoms: 'Ear pain, pulling at ear, fever',
     classification: 'Acute otitis media',
@@ -126,19 +131,41 @@ const clusters: ClusterSeed[] = [
     label: 'Cold and cough, above the usual level',
     wardCode: 'MKOBA-14B',
     diseaseCode: 'URI',
-    recentDays: [1, 5],
-    baselineDays: [10],
+    recentDays: [0, 2, 5],
+    baselineDays: [10, 14, 18, 22, 26, 30],
     severity: 'low',
     symptoms: 'Runny nose, mild cough',
     classification: 'Upper respiratory infection',
     action: 'Supportive care',
   },
   {
+    label: 'Diarrhoea, rising this week',
+    wardCode: 'SENGA-S',
+    diseaseCode: 'DIARRHOEA',
+    recentDays: [0, 1, 2, 4, 6],
+    baselineDays: [11, 15, 20, 27],
+    severity: 'medium',
+    symptoms: 'Loose stools, vomiting, thirsty',
+    classification: 'Acute watery diarrhoea',
+    action: 'ORS, zinc, watch for dehydration',
+  },
+  {
+    label: 'Measles, cluster of cases',
+    wardCode: 'MKOBA-14A',
+    diseaseCode: 'MEASLES',
+    recentDays: [0, 1, 2, 3, 4, 5],
+    baselineDays: [12, 19, 26, 33],
+    severity: 'high',
+    symptoms: 'Fever, rash, cough, red eyes',
+    classification: 'Suspected measles',
+    action: 'Isolate, vitamin A, notify EPI team',
+  },
+  {
     label: 'Anaemia, at the usual level',
     wardCode: 'GPH-E',
     diseaseCode: 'ANAEMIA',
-    recentDays: [3],
-    baselineDays: [9, 16, 23],
+    recentDays: [2, 5],
+    baselineDays: [9, 10, 11, 16, 17, 18, 23, 24, 25, 30, 31],
     severity: 'low',
     symptoms: 'Pallor, tiredness',
     classification: 'Anaemia',
@@ -172,19 +199,26 @@ function dateOfBirth(index: number) {
   return d.toISOString().slice(0, 10);
 }
 
-function expectedLevel(cluster: ClusterSeed) {
+function expectedMetrics(cluster: ClusterSeed) {
   const recent3 = cluster.recentDays.filter((day) => day <= 2).length;
   const recent7 = cluster.recentDays.filter((day) => day <= 6).length;
   const baselineCases = cluster.baselineDays.length;
   const distinctDays = new Set(cluster.baselineDays).size;
   const weeks = Math.max(1, distinctDays / 7);
   const baselineWeekly = Number((baselineCases / weeks).toFixed(2));
-  return scoreOutbreak({
+  const scored = scoreOutbreak({
     diseaseCode: cluster.diseaseCode,
     recent3,
     recent7,
     baselineWeekly,
-  }).level;
+  });
+  return {
+    level: scored.level,
+    recent3,
+    recent7,
+    baselineWeekly,
+    ratio: scored.ratio,
+  };
 }
 
 async function ensureFacilities() {
@@ -371,10 +405,15 @@ async function main() {
 
   console.log(`Removed earlier rows from this data set: ${removed.affectedRows}`);
   console.log(`Inserted sick-child assessments: ${inserted}`);
-  console.log('\nExpected on /outbreaks:');
+  console.log('\nExpected on /outbreaks (3d / 7d / baselineWk / ratio):');
   for (const cluster of clusters) {
     const ward = wards.find((w) => w.code === cluster.wardCode);
-    console.log(`  ${labels[expectedLevel(cluster)].padEnd(17)} ${cluster.label} (${ward?.name})`);
+    const m = expectedMetrics(cluster);
+    const ratio = m.ratio == null ? 'n/a' : `${m.ratio}×`;
+    console.log(
+      `  ${labels[m.level].padEnd(17)} ${cluster.label} (${ward?.name})` +
+        ` — ${m.recent3}/${m.recent7}/${m.baselineWeekly}/${ratio}`,
+    );
   }
   console.log('\nOpen /outbreaks and click Refresh.');
 }
