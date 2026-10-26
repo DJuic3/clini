@@ -576,6 +576,7 @@ export async function listCaregiverOptions(user: AccessUser) {
   );
 }
 
+/** Clinic responders who should get SOS / assistance push: nurses, facility staff, admins. */
 export async function listNurseUserIds(facilityId: number | null) {
   if (facilityId) {
     const rows = await query<Array<{ id: number }>>(
@@ -584,7 +585,7 @@ export async function listNurseUserIds(facilityId: number | null) {
        JOIN user_roles ur ON ur.user_id = u.id
        JOIN roles r ON r.id = ur.role_id
        WHERE u.is_active = 1
-         AND r.code IN ('nurse_doctor', 'admin')
+         AND r.code IN ('nurse_doctor', 'employee_staff', 'admin')
          AND (u.facility_id = :facilityId OR r.code = 'admin')`,
       { facilityId },
     );
@@ -597,7 +598,7 @@ export async function listNurseUserIds(facilityId: number | null) {
      JOIN user_roles ur ON ur.user_id = u.id
      JOIN roles r ON r.id = ur.role_id
      WHERE u.is_active = 1
-       AND r.code IN ('nurse_doctor', 'admin')`,
+       AND r.code IN ('nurse_doctor', 'employee_staff', 'admin')`,
   );
   return rows.map((row) => row.id);
 }

@@ -97,6 +97,14 @@ export async function listNotifications(
   let referralAlerts: Record<string, unknown>[] = [];
   let profileAlerts: Record<string, unknown>[] = [];
   let immunizationAlerts: Record<string, unknown>[] = [];
+  let sosAlerts: Record<string, unknown>[] = [];
+  let careChatAlerts: Record<string, unknown>[] = [];
+
+  const canReadAll =
+    user.permissions.includes('patient:read_all') ||
+    user.permissions.includes('user:manage')
+      ? 1
+      : 0;
 
   if (isPrivileged(user)) {
     referralAlerts = await query<Record<string, unknown>[]>(
@@ -129,10 +137,7 @@ export async function listNotifications(
        LIMIT 40`,
       {
         facilityId: user.facilityId,
-        canReadAll: user.permissions.includes('patient:read_all') ||
-          user.permissions.includes('user:manage')
-          ? 1
-          : 0,
+        canReadAll,
       },
     ).catch(() => []);
 
@@ -157,10 +162,7 @@ export async function listNotifications(
        LIMIT 40`,
       {
         facilityId: user.facilityId,
-        canReadAll: user.permissions.includes('patient:read_all') ||
-          user.permissions.includes('user:manage')
-          ? 1
-          : 0,
+        canReadAll,
       },
     ).catch(() => []);
 
@@ -188,10 +190,90 @@ export async function listNotifications(
        LIMIT 40`,
       {
         facilityId: user.facilityId,
-        canReadAll: user.permissions.includes('patient:read_all') ||
-          user.permissions.includes('user:manage')
-          ? 1
-          : 0,
+        canReadAll,
+      },
+    ).catch(() => []);
+
+    // Open mobile SOS / critical assistance — so admin web Alerts always show them
+    // even if this user was not in the original fan-out.
+    sosAlerts = await query<Record<string, unknown>[]>(
+      `SELECT CONCAT('sos-incident-', i.id) AS id,
+              CASE
+                WHEN i.category = 'domestic_abuse' THEN 'safety_alert'
+                WHEN LOWER(i.title) LIKE '%sos%' OR i.severity = 'critical'
+                  THEN 'sos_alert'
+                ELSE 'assistance_request'
+              END AS type,
+              CASE
+                WHEN LOWER(i.title) LIKE '%sos%'
+                  THEN CONCAT('SOS: ', COALESCE(mother.full_name, 'a mother'))
+                ELSE i.title
+              END AS title,
+              COALESCE(i.description, i.title) AS message,
+              'incident' AS resourceType,
+              i.id AS resourceId,
+              i.severity AS severity,
+              NULL AS readAt,
+              i.occurred_at AS createdAt,
+              'derived' AS source
+       FROM incidents i
+       LEFT JOIN users mother ON mother.id = i.mother_user_id
+       WHERE i.status IN ('open', 'monitoring')
+         AND (
+           i.category = 'domestic_abuse'
+           OR (
+             i.category = 'assistance_request'
+             AND (i.severity = 'critical' OR LOWER(i.title) LIKE '%sos%')
+           )
+         )
+         AND (
+           :canReadAll = 1
+           OR (:facilityId IS NOT NULL AND i.facility_id = :facilityId)
+         )
+       ORDER BY i.occurred_at DESC
+       LIMIT 40`,
+      {
+        facilityId: user.facilityId,
+        canReadAll,
+      },
+    ).catch(() => []);
+
+    // Recent mother↔caregiver chats so admin Alerts / Care chat stay in sync.
+    careChatAlerts = await query<Record<string, unknown>[]>(
+      `SELECT CONCAT('care-convo-', c.id) AS id,
+              'care_message' AS type,
+              CONCAT('Care chat: ', m.full_name, ' ↔ ', g.full_name) AS title,
+              COALESCE(
+                (
+                  SELECT msg.body FROM care_messages msg
+                  WHERE msg.conversation_id = c.id
+                  ORDER BY msg.id DESC LIMIT 1
+                ),
+                'New care messages'
+              ) AS message,
+              'care_conversation' AS resourceType,
+              c.id AS resourceId,
+              'info' AS severity,
+              NULL AS readAt,
+              c.last_message_at AS createdAt,
+              'derived' AS source
+       FROM care_conversations c
+       JOIN users m ON m.id = c.mother_user_id
+       JOIN users g ON g.id = c.caregiver_user_id
+       WHERE c.last_message_at IS NOT NULL
+         AND c.last_message_at >= DATE_SUB(NOW(), INTERVAL 14 DAY)
+         AND (
+           :canReadAll = 1
+           OR (
+             :facilityId IS NOT NULL
+             AND (m.facility_id = :facilityId OR g.facility_id = :facilityId)
+           )
+         )
+       ORDER BY c.last_message_at DESC
+       LIMIT 40`,
+      {
+        facilityId: user.facilityId,
+        canReadAll,
       },
     ).catch(() => []);
   } else if (isMother(user)) {
@@ -515,13 +597,60 @@ export async function listNotifications(
     immunizationAlerts = [...immunizationAlerts, ...caregiverAppointmentAlerts];
   }
 
-  return [...stored, ...referralAlerts, ...profileAlerts, ...immunizationAlerts]
+  // Avoid duplicate SOS / care-chat rows when the user already has a stored alert.
+  const storedIncidentIds = new Set(
+    stored
+      .filter(
+        (row) =>
+          String(row.resourceType || '') === 'incident' && row.resourceId != null,
+      )
+      .map((row) => String(row.resourceId)),
+  );
+  const storedCareConvoIds = new Set(
+    stored
+      .filter(
+        (row) =>
+          String(row.resourceType || '') === 'care_conversation' &&
+          row.resourceId != null,
+      )
+      .map((row) => String(row.resourceId)),
+  );
+  const sosAlertsDeduped = sosAlerts.filter(
+    (row) => !storedIncidentIds.has(String(row.resourceId)),
+  );
+  const careChatAlertsDeduped = careChatAlerts.filter(
+    (row) => !storedCareConvoIds.has(String(row.resourceId)),
+  );
+
+  return [
+    ...stored,
+    ...referralAlerts,
+    ...profileAlerts,
+    ...immunizationAlerts,
+    ...sosAlertsDeduped,
+    ...careChatAlertsDeduped,
+  ]
     .map((notification) => {
       if (notification.source === 'stored') return notification;
       const key = String(notification.id);
       if (deletedKeys.has(key)) return null;
       const dismissedAt = dismissedAtByKey.get(key);
       if (!dismissedAt) return notification;
+      // New chat activity after dismiss should show as unread again.
+      if (
+        String(notification.resourceType || '') === 'care_conversation' &&
+        notification.createdAt
+      ) {
+        const createdMs = new Date(String(notification.createdAt)).getTime();
+        const dismissedMs = new Date(dismissedAt).getTime();
+        if (
+          Number.isFinite(createdMs) &&
+          Number.isFinite(dismissedMs) &&
+          createdMs > dismissedMs
+        ) {
+          return notification;
+        }
+      }
       return { ...notification, readAt: dismissedAt };
     })
     .filter((notification): notification is Record<string, unknown> => {

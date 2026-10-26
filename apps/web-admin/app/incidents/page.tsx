@@ -70,8 +70,8 @@ export default function IncidentsPage() {
           <div>
             <h2 style={{ margin: 0 }}>Clinical incidents</h2>
             <p className="muted" style={{ marginBottom: 0 }}>
-              Pregnancy complications, sicknesses, predictions from mother
-              entries, and child-health events kept through birth.
+              Mobile SOS and assistance requests, pregnancy complications,
+              sicknesses, predictions, and child-health events.
             </p>
           </div>
           {canCreate ? (
@@ -108,6 +108,8 @@ export default function IncidentsPage() {
               onChange={(event) => setCategoryFilter(event.target.value)}
             >
               <option value="all">All categories</option>
+              <option value="assistance_request">SOS / assistance</option>
+              <option value="domestic_abuse">Safety / abuse report</option>
               <option value="pregnancy_complication">Pregnancy complication</option>
               <option value="sickness">Sickness</option>
               <option value="prediction">Prediction</option>
@@ -175,13 +177,29 @@ export default function IncidentsPage() {
                   </td>
                 </tr>
               ) : (
-                filtered.map((incident) => (
+                filtered.map((incident) => {
+                  const isSos =
+                    incident.category === 'assistance_request' &&
+                    (incident.severity === 'critical' ||
+                      incident.title.toLowerCase().includes('sos'));
+                  return (
                   <tr key={incident.id}>
                     <td>
                       <Link href={`/incidents/${incident.id}`}>#{incident.id}</Link>
                     </td>
-                    <td>{incident.title}</td>
-                    <td>{titleizeIncident(incident.category)}</td>
+                    <td>
+                      {isSos ? (
+                        <span className="badge critical" style={{ marginRight: 8 }}>
+                          SOS
+                        </span>
+                      ) : null}
+                      {incident.title}
+                    </td>
+                    <td>
+                      {isSos
+                        ? 'SOS / assistance'
+                        : titleizeIncident(incident.category)}
+                    </td>
                     <td>
                       <span className={`badge ${incident.severity}`}>
                         {incident.severity}
@@ -218,7 +236,8 @@ export default function IncidentsPage() {
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
         </table>

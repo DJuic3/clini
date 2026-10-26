@@ -324,7 +324,7 @@ router.get(
   });
 });
 
-/** Mother emergency SOS — creates critical incident and alerts linked caregivers + nurses. */
+/** Mother emergency SOS — creates critical incident and alerts caregivers + clinic staff/admins. */
 router.post('/sos', requirePermissions('incident:create'), async (req, res) => {
   if (!req.user!.roles.includes('mother')) {
     return res.status(403).json({ error: 'SOS is available for mother accounts' });

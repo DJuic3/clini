@@ -39,6 +39,9 @@ function hrefFor(notification: Record<string, unknown>) {
   if (type === 'referral') return `/referrals/${id}`;
   if (type === 'incident') return `/incidents/${id}`;
   if (type === 'child_profile') return `/children/profile-${id}`;
+  if (type === 'care_conversation' && id != null) {
+    return `/care-chat?c=${id}`;
+  }
   if (type === 'user') return `/users/${id}`;
   return '';
 }
@@ -215,8 +218,8 @@ export default function NotificationsPage() {
             <div>
               <h2 style={{ margin: '0 0 6px', fontSize: '1.25rem' }}>Notifications</h2>
               <p className="muted" style={{ margin: 0, fontSize: '0.875rem' }}>
-                Referrals, follow-ups, child profile tasks, and announcements for mothers
-                and caregivers.
+                Mobile SOS, care chats, assistance alerts, referrals, follow-ups,
+                child profile tasks, and announcements.
               </p>
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

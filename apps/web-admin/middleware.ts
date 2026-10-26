@@ -21,7 +21,9 @@ export function middleware(request: NextRequest) {
 
   const loginUrl = request.nextUrl.clone();
   loginUrl.pathname = '/';
-  loginUrl.searchParams.set('next', pathname);
+  loginUrl.search = '';
+  const nextPath = `${pathname}${request.nextUrl.search || ''}`;
+  loginUrl.searchParams.set('next', nextPath);
 
   return NextResponse.redirect(loginUrl);
 }

@@ -5,6 +5,8 @@ export type IncidentCategory =
   | 'sickness'
   | 'prediction'
   | 'child_health'
+  | 'assistance_request'
+  | 'domestic_abuse'
   | 'other';
 
 export type IncidentSeverity = 'low' | 'medium' | 'high' | 'critical';

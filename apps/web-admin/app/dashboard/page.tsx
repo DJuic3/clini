@@ -1,7 +1,13 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import DashboardCharts from '@/components/DashboardCharts';
+import { getStoredUser } from '@/lib/api';
+import {
+  listAdminCareConversations,
+  type CareConversationAdmin,
+} from '@/lib/care-chat';
 import { getReportSummary, type ReportSummary, titleize } from '@/lib/reports';
 
 type DashboardTab = 'overview' | 'charts';
@@ -56,7 +62,10 @@ function MiniBarList({
 }
 
 export default function DashboardPage() {
+  const user = getStoredUser();
+  const canViewChats = Boolean(user?.permissions.includes('user:manage'));
   const [summary, setSummary] = useState<ReportSummary | null>(null);
+  const [recentChats, setRecentChats] = useState<CareConversationAdmin[]>([]);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<DashboardTab>('overview');
 
@@ -67,6 +76,13 @@ export default function DashboardPage() {
         setError(err instanceof Error ? err.message : 'Failed to load'),
       );
   }, []);
+
+  useEffect(() => {
+    if (!canViewChats) return;
+    listAdminCareConversations()
+      .then((rows) => setRecentChats(rows.slice(0, 6)))
+      .catch(() => setRecentChats([]));
+  }, [canViewChats]);
 
   return (
     <div className="grid" style={{ gap: 20 }}>
@@ -209,6 +225,84 @@ export default function DashboardPage() {
               </tbody>
             </table>
           </div>
+
+          {canViewChats ? (
+            <div className="card">
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  marginBottom: 8,
+                }}
+              >
+                <div>
+                  <h2 style={{ margin: 0 }}>Care chats</h2>
+                  <p className="muted" style={{ marginBottom: 0 }}>
+                    Recent mother ↔ caregiver conversations in the system.
+                  </p>
+                </div>
+                <Link className="btn secondary" href="/care-chat">
+                  Open care chat
+                </Link>
+              </div>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>Mother</th>
+                    <th>Caregiver</th>
+                    <th>Facility</th>
+                    <th>Last message</th>
+                    <th>When</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentChats.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="muted">
+                        No care conversations yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    recentChats.map((chat) => (
+                      <tr key={chat.id}>
+                        <td>{chat.motherName}</td>
+                        <td>{chat.caregiverName}</td>
+                        <td>{chat.facilityName || '—'}</td>
+                        <td
+                          style={{
+                            maxWidth: 280,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {chat.lastBody || '—'}
+                        </td>
+                        <td>
+                          {chat.lastMessageAt
+                            ? new Date(chat.lastMessageAt).toLocaleString()
+                            : '—'}
+                        </td>
+                        <td>
+                          <Link
+                            className="btn secondary"
+                            href={`/care-chat?c=${chat.id}`}
+                            style={{ padding: '6px 10px' }}
+                          >
+                            View
+                          </Link>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
         </>
       ) : summary ? (
         <DashboardCharts summary={summary} />

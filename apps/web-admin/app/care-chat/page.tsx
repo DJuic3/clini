@@ -1,6 +1,7 @@
 'use client';
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { getStoredUser } from '@/lib/api';
 import {
   fetchCareMediaBlob,
@@ -88,13 +89,32 @@ function CareMediaPreview({ message }: { message: CareMessageAdmin }) {
 }
 
 export default function CareChatAdminPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="card" style={{ padding: 18 }}>
+          <p className="muted">Loading care chats…</p>
+        </div>
+      }
+    >
+      <CareChatAdminPageInner />
+    </Suspense>
+  );
+}
+
+function CareChatAdminPageInner() {
   const user = getStoredUser();
   const canManage = Boolean(user?.permissions.includes('user:manage'));
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const deepLinkId = Number(searchParams.get('c') || '');
 
   const [conversations, setConversations] = useState<CareConversationAdmin[]>(
     [],
   );
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(
+    Number.isFinite(deepLinkId) && deepLinkId > 0 ? deepLinkId : null,
+  );
   const [detail, setDetail] = useState<CareConversationDetail | null>(null);
   const [messages, setMessages] = useState<CareMessageAdmin[]>([]);
   const [query, setQuery] = useState('');
@@ -107,49 +127,82 @@ export default function CareChatAdminPage() {
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [error, setError] = useState('');
   const [sendError, setSendError] = useState('');
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const recordChunksRef = useRef<Blob[]>([]);
   const recordTimerRef = useRef<number | null>(null);
   const recordStartedAtRef = useRef<number>(0);
+  const selectedIdRef = useRef<number | null>(selectedId);
+  const queryRef = useRef(query);
 
   const selected = useMemo(
     () => conversations.find((row) => row.id === selectedId) || null,
     [conversations, selectedId],
   );
 
-  async function loadList(search = query) {
-    setLoadingList(true);
+  async function loadList(search = queryRef.current, silent = false) {
+    if (!silent) setLoadingList(true);
     try {
       setConversations(await listAdminCareConversations(search));
+      setLastSyncedAt(new Date());
       setError('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load chats');
+      if (!silent) {
+        setError(err instanceof Error ? err.message : 'Failed to load chats');
+      }
     } finally {
-      setLoadingList(false);
+      if (!silent) setLoadingList(false);
     }
   }
 
-  async function loadThread(conversationId: number) {
-    setLoadingThread(true);
-    setSendError('');
+  async function loadThread(conversationId: number, silent = false) {
+    if (!silent) {
+      setLoadingThread(true);
+      setSendError('');
+    }
     try {
       const data = await listAdminCareMessages(conversationId);
       setDetail(data.conversation);
       setMessages(data.messages);
       setError('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load messages');
+      if (!silent) {
+        setError(err instanceof Error ? err.message : 'Failed to load messages');
+      }
     } finally {
-      setLoadingThread(false);
+      if (!silent) setLoadingThread(false);
     }
   }
+
+  function selectConversation(id: number) {
+    setSelectedId(id);
+    router.replace(`/care-chat?c=${id}`);
+  }
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+
+  useEffect(() => {
+    queryRef.current = query;
+  }, [query]);
 
   useEffect(() => {
     if (!canManage) return;
     loadList();
   }, [canManage]);
+
+  useEffect(() => {
+    if (
+      Number.isFinite(deepLinkId) &&
+      deepLinkId > 0 &&
+      deepLinkId !== selectedId
+    ) {
+      setSelectedId(deepLinkId);
+    }
+  }, [deepLinkId]);
 
   useEffect(() => {
     if (selectedId == null) {
@@ -159,6 +212,17 @@ export default function CareChatAdminPage() {
     }
     loadThread(selectedId);
   }, [selectedId]);
+
+  // Live refresh so admins see chats as they happen.
+  useEffect(() => {
+    if (!canManage) return;
+    const timer = window.setInterval(() => {
+      void loadList(queryRef.current, true);
+      const openId = selectedIdRef.current;
+      if (openId != null) void loadThread(openId, true);
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [canManage]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -326,13 +390,18 @@ export default function CareChatAdminPage() {
       <div className="card" style={{ padding: 18 }}>
         <h2 style={{ margin: '0 0 6px', fontSize: '1.25rem' }}>Care chat</h2>
         <p className="muted" style={{ margin: 0, fontSize: '0.875rem' }}>
-          Review caregiver–mother conversations and reply as clinic staff. Your
-          messages appear under your admin name for both participants.
+          Live caregiver–mother conversations across the system. Reply as clinic
+          staff — your messages appear under your admin name for both participants.
         </p>
         <div className="metrics-row" style={{ marginTop: 14 }}>
           <span>
             <strong>{loadingList ? '—' : conversations.length}</strong>{' '}
             conversations
+          </span>
+          <span className="muted" style={{ fontSize: '0.8125rem' }}>
+            {lastSyncedAt
+              ? `Updated ${lastSyncedAt.toLocaleTimeString()}`
+              : 'Waiting for sync…'}
           </span>
         </div>
       </div>
@@ -398,7 +467,7 @@ export default function CareChatAdminPage() {
                 <button
                   key={row.id}
                   type="button"
-                  onClick={() => setSelectedId(row.id)}
+                  onClick={() => selectConversation(row.id)}
                   style={{
                     display: 'block',
                     width: '100%',
