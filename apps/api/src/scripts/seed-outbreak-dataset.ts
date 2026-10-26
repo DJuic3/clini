@@ -19,7 +19,7 @@ import { scoreOutbreak } from '../services/outbreakService';
 import { createUser, findUserByPhoneOrEmail } from '../services/userService';
 
 const TAG = '[outbreak-dataset]';
-const CHILDREN_PER_WARD = 8;
+const CHILDREN_PER_WARD = 12;
 const DEMO_PASSWORD = 'Password123!';
 const DEMO_PIN = '1234';
 const MAIN_DEMO_MOTHER_EMAIL = 'mother@clinivoice.local';
@@ -79,15 +79,49 @@ const wards: WardSeed[] = [
  */
 const clusters: ClusterSeed[] = [
   {
-    label: 'Cholera, 5 cases in 3 days',
+    label: 'Cholera, heavy cluster in Senga North',
     wardCode: 'SENGA-N',
     diseaseCode: 'CHOLERA',
-    recentDays: [0, 0, 1, 1, 2],
+    // 10 recent cases (6 in last 3 days) — urgent outbreak signal
+    recentDays: [0, 0, 0, 1, 1, 1, 2, 3, 4, 5],
     baselineDays: [10, 14, 18, 22, 28, 32],
     severity: 'critical',
     symptoms: 'Profuse watery stools, vomiting, sunken eyes',
     classification: 'Suspected cholera with dehydration',
     action: 'ORS, IV fluids if severe, notify district same day',
+  },
+  {
+    label: 'Diarrhoea, rising hard in Senga North',
+    wardCode: 'SENGA-N',
+    diseaseCode: 'DIARRHOEA',
+    recentDays: [0, 0, 1, 1, 2, 3, 4, 5, 6],
+    baselineDays: [11, 15, 20, 27, 31],
+    severity: 'high',
+    symptoms: 'Loose stools, vomiting, thirsty',
+    classification: 'Acute watery diarrhoea',
+    action: 'ORS, zinc, watch for dehydration',
+  },
+  {
+    label: 'Measles, Senga North school cluster',
+    wardCode: 'SENGA-N',
+    diseaseCode: 'MEASLES',
+    recentDays: [0, 1, 1, 2, 3, 4, 5],
+    baselineDays: [12, 19, 26, 33],
+    severity: 'high',
+    symptoms: 'Fever, rash, cough, red eyes',
+    classification: 'Suspected measles',
+    action: 'Isolate, vitamin A, notify EPI team',
+  },
+  {
+    label: 'Pneumonia, Senga North this week',
+    wardCode: 'SENGA-N',
+    diseaseCode: 'PNEUMONIA',
+    recentDays: [0, 1, 2, 3, 4, 6],
+    baselineDays: [11, 15, 19, 25, 30],
+    severity: 'high',
+    symptoms: 'Cough, fast breathing, fever',
+    classification: 'Pneumonia',
+    action: 'Oral amoxicillin; review in 48 hours',
   },
   {
     label: 'Skin infection, 9 cases in 7 days',
